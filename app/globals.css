@@ -265,3 +265,6 @@ select.field { width: auto; }
 .lp-alt { color: #cfdcd5; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .lp-alt.dark { color: var(--ink); }
 .lp-hero .lp-note { margin: 12px 0 0; }
+.lp-invite { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 10px; background: var(--ink); color: #fff; text-align: center; padding: 24px; }
+.lp-invite .brand { font-size: 22px; }
+.lp-invite p { margin: 0; color: #9fb3a8; }

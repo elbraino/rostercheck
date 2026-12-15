@@ -25,7 +25,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   return ok({
     agent: { id: agent.id, name: agent.name, email: agent.email, token: agent.token, quotaExtra: agent.quota_extra, fullUntil: agent.full_until, lastViewAt: agent.last_view_at },
     plan: planOf(agent, contacts.length),
-    contacts: contacts.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, phones: c.phones, emails: c.emails, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, unlocked: c.unlocked })),
+    contacts: contacts.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, phones: c.phones, emails: c.emails, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, unlocked: c.unlocked, private: c.private })),
     codes,
   });
 }

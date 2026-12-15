@@ -80,7 +80,7 @@ export async function allocateUnlocks(agentId: string, allowance: number): Promi
     await c.query(
       `INSERT INTO rc_unlocks (agent_id, contact_id)
          SELECT $1, c.id FROM rc_contacts c
-         WHERE c.result IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id)
+         WHERE c.result IS NOT NULL AND NOT c.private AND NOT EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id)
          ORDER BY ${CATEGORY_PRIORITY.replace(/result/g, "c.result")}, c.created_at LIMIT $2
        ON CONFLICT DO NOTHING`,
       [agentId, missing],

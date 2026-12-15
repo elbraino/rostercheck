@@ -7,7 +7,7 @@ import { api } from "./adminApi";
 import { AdminTopbar, planBadge } from "./AdminHome";
 import { ContactBrowser, type TableRow } from "./ResultsTable";
 
-type Contact = { id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
+type Contact = { private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = { agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; lastViewAt: string | null }; plan: AgentPlan; contacts: Contact[]; codes: Code[] };
 
@@ -100,6 +100,7 @@ export default function AdminAgent({ id }: { id: string }) {
     actions: (
       <div className="actions">
         {d?.plan.plan !== "full" && c.unlocked && <span className="sub" title="Visible par l'agent">👁</span>}
+        {c.private && <span className="sub" title="Réservé aux membres en accès complet">🔒 équipe</span>}
         <button className="link-btn" onClick={() => void patchContact(c.id, { name: c.name })}>Rafraîchir</button>
         {(c.pinWikidata || c.pinAf) && <button className="link-btn" onClick={() => void patchContact(c.id, { pinWikidataId: null, pinApiFootballId: null })}>Désépingler</button>}
         <button className="link-btn danger" onClick={async () => { if (!confirm(`Supprimer ${c.name} ?`)) return; await api(`/api/admin/contacts/${c.id}`, { method: "DELETE" }); void load(); }}>Suppr.</button>

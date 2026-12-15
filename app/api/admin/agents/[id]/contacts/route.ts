@@ -9,7 +9,7 @@ import { guardAdmin, isUuid, jsonError, ok, readJson } from "@/lib/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type In = { name?: unknown; label?: unknown; birthYear?: unknown; club?: unknown; nationality?: unknown; phones?: unknown; emails?: unknown };
+type In = { name?: unknown; label?: unknown; birthYear?: unknown; club?: unknown; nationality?: unknown; phones?: unknown; emails?: unknown; private?: unknown };
 const MAX = 5000;
 
 /**
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!agent) return jsonError("Introuvable.", 404);
 
   const existing = new Map((await q<{ id: string; name: string; birth_year: number | null }>("SELECT id, name, birth_year FROM rc_contacts")).map((r) => [cacheKey(r.name, r.birth_year), r.id]));
-  const inserts: { id: string; name: string; birthYear: number | null; club: string | null; nationality: string | null; label: string | null; role: string; phones: string[]; emails: string[] }[] = [];
+  const inserts: { id: string; name: string; birthYear: number | null; club: string | null; nationality: string | null; label: string | null; role: string; phones: string[]; emails: string[]; priv: boolean }[] = [];
   const merges = new Map<string, { phones: string[]; emails: string[] }>();
   for (const c of b.contacts) {
     const label = typeof c.label === "string" && c.label.trim() ? c.label.trim().slice(0, 200) : null;
@@ -55,14 +55,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       id: newId, name, birthYear,
       club: typeof c.club === "string" && c.club.trim() ? c.club.trim().slice(0, 80) : null,
       nationality: typeof c.nationality === "string" && c.nationality.trim() ? c.nationality.trim().slice(0, 60) : null,
-      label, role: detectRole(label ?? name), phones, emails,
+      label, role: detectRole(label ?? name), phones, emails, priv: c.private === true,
     });
   }
   await tx(async (cl) => {
     for (const r of inserts) {
       await cl.query(
-        "INSERT INTO rc_contacts (id, agent_id, name, birth_year, club, nationality, label, role, phones, emails) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",
-        [r.id, id, r.name, r.birthYear, r.club, r.nationality, r.label, r.role, r.phones, r.emails],
+        "INSERT INTO rc_contacts (id, agent_id, name, birth_year, club, nationality, label, role, phones, emails, private) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+        [r.id, id, r.name, r.birthYear, r.club, r.nationality, r.label, r.role, r.phones, r.emails, r.priv],
       );
     }
     for (const [cid, m] of merges) {

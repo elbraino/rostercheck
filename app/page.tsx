@@ -13,7 +13,7 @@ async function stats(): Promise<Stats | null> {
         COUNT(*) FILTER (WHERE role IN ('director','scout','staff') OR result->>'profile' = 'official')::int AS officials,
         COUNT(*) FILTER (WHERE role = 'agent')::int AS agents,
         COUNT(*) FILTER (WHERE cardinality(phones) > 0)::int AS reachable
-      FROM rc_contacts`);
+      FROM rc_contacts WHERE NOT private`);
     return s ?? null;
   } catch {
     return null;

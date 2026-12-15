@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS rc_contacts (
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS label text;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS role text;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS phones text[] NOT NULL DEFAULT '{}';
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS private boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS emails text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);
 CREATE INDEX IF NOT EXISTS rc_contacts_stale ON rc_contacts (classified_at);

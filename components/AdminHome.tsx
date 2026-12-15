@@ -48,25 +48,64 @@ const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fo
 function Suggestions() {
   const [list, setList] = useState<Suggestion[] | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [kind, setKind] = useState<"all" | Suggestion["kind"]>("all");
+  const [src, setSrc] = useState<"all" | Suggestion["source"]>("all");
   const load = useCallback(async () => { try { setList((await api<{ suggestions: Suggestion[] }>("/api/admin/suggestions")).suggestions); } catch { setList([]); } }, []);
   useEffect(() => { void load(); }, [load]);
   if (!list || list.length === 0) return null;
+  const shown = list.filter((s) => (kind === "all" || s.kind === kind) && (src === "all" || s.source === src));
+  const allOn = shown.length > 0 && shown.every((s) => sel.has(s.id));
+  const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const act = async (s: Suggestion, action: "approve" | "reject", edit = false) => {
     let value: string | undefined;
     if (edit) { const v = prompt(`${KIND[s.kind]} pour ${s.name} :`, s.value); if (v === null) return; value = v; }
     setBusy(s.id);
     try { await api(`/api/admin/suggestions/${s.id}`, { method: "POST", json: { action, value } }); } finally { setBusy(null); }
+    setSel((x) => { const n = new Set(x); n.delete(s.id); return n; });
     await load();
   };
+  const bulk = async (action: "approve" | "reject") => {
+    const ids = shown.filter((s) => sel.has(s.id) && (action === "reject" || s.kind !== "note")).map((s) => s.id);
+    if (!ids.length) return;
+    if (!confirm(`${action === "approve" ? "Approuver" : "Rejeter"} ${ids.length} proposition(s) ?`)) return;
+    const step = action === "approve" ? 10 : 200;
+    let done = 0;
+    try {
+      for (let i = 0; i < ids.length; i += step) {
+        setBusy(`${action === "approve" ? "Application" : "Rejet"} : ${Math.min(i + step, ids.length)} / ${ids.length}`);
+        const r = await api<{ done: number }>("/api/admin/suggestions/bulk", { method: "POST", json: { ids: ids.slice(i, i + step), action } });
+        done += r.done;
+      }
+    } finally { setBusy(null); }
+    setSel(new Set());
+    await load();
+    alert(`${done} proposition(s) ${action === "approve" ? "appliquée(s)" : "rejetée(s)"}.`);
+  };
+  const nSel = shown.filter((s) => sel.has(s.id)).length;
   return (
     <section className="card">
       <h2>Propositions de correction ({list.length})</h2>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <div className="chips" style={{ margin: 0 }}>
+          {(["all", "name", "club", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
+          {(["all", "ia", "agent"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => setSrc(k)}>{k === "all" ? "Toutes sources" : k === "ia" ? "IA" : "Agents"}</button>)}
+        </div>
+      </div>
+      <div className="row bulkbar">
+        <label className="sub"><input type="checkbox" checked={allOn} onChange={() => setSel((x) => { const n = new Set(x); shown.forEach((s) => (allOn ? n.delete(s.id) : n.add(s.id))); return n; })} /> Tout sélectionner ({shown.length})</label>
+        <span className="spacer" />
+        {busy && <span className="sub">{busy}</span>}
+        <button className="btn" disabled={!nSel || Boolean(busy)} onClick={() => void bulk("approve")}>Approuver ({nSel})</button>
+        <button className="btn ghost" disabled={!nSel || Boolean(busy)} onClick={() => void bulk("reject")}>Rejeter ({nSel})</button>
+      </div>
       <div className="table-wrap">
         <table>
-          <thead><tr><th>Contact</th><th>Proposition</th><th>Source</th><th></th></tr></thead>
+          <thead><tr><th></th><th>Contact</th><th>Proposition</th><th>Source</th><th></th></tr></thead>
           <tbody>
-            {list.map((s) => (
-              <tr key={s.id}>
+            {shown.map((s) => (
+              <tr key={s.id} className={sel.has(s.id) ? "is-sel" : undefined}>
+                <td><input type="checkbox" aria-label={`Sélectionner ${s.name}`} checked={sel.has(s.id)} onChange={() => toggle(s.id)} /></td>
                 <td className="who">{s.name}{s.label && s.label !== s.name && <div className="sub">{s.label}</div>}</td>
                 <td data-label="Proposition"><span className="sub">{KIND[s.kind]} :</span> <b>{s.value}</b></td>
                 <td data-label="Source" className="sub">{s.source === "ia" ? <>Recherche web (IA){s.sources?.length ? <> · <a href={s.sources[0]} target="_blank" rel="noopener noreferrer">source</a></> : null}</> : s.by ?? "Agent"} · {new Date(s.createdAt).toLocaleDateString("fr-FR")}</td>

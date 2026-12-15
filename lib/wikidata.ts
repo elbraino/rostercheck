@@ -130,3 +130,13 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   for (const p of people.values()) if (!p.names.length) p.names.push(p.label);
   return [...people.values()].filter((p) => p.tmPlayerId || p.tmManagerId);
 }
+
+/** Transfermarkt profile URL → Wikidata QID (player P2446 or staff P2447), or null. */
+export async function qidForTransfermarktUrl(url: string): Promise<string | null> {
+  const m = url.match(/transfermarkt\.[a-z.]+\/[^?#]*\/(spieler|trainer|mitarbeiter)\/(\d+)/i);
+  if (!m) return null;
+  const prop = m[1].toLowerCase() === "spieler" ? "P2446" : "P2447";
+  const rows = await sparql(`SELECT ?item WHERE { ?item wdt:${prop} ${lit(m[2])} } LIMIT 1`, 15000);
+  const v = rows[0]?.item?.value;
+  return v ? qidOf(v) : null;
+}

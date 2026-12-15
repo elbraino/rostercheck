@@ -87,6 +87,31 @@ export default function AdminAgent({ id }: { id: string }) {
     }
   }, [load]);
 
+  const enrich = useCallback(async (cid: string) => {
+    setBusy("Recherche IA en cours…");
+    setErr(null);
+    try {
+      type P = { matchedName: string | null; role: string | null; currentClub: string | null; birthYear: number | null; transfermarktUrl: string | null; confidence: string; notes: string | null; sources: string[] };
+      const { proposal: p, qid } = await api<{ proposal: P; qid: string | null }>(`/api/admin/contacts/${cid}/enrich`, { method: "POST" });
+      setBusy(null);
+      const lines = [
+        `Identité : ${p.matchedName ?? "?"} (confiance : ${p.confidence})`,
+        p.role ? `Rôle : ${p.role}` : null,
+        p.currentClub ? `Club actuel : ${p.currentClub}` : null,
+        p.birthYear ? `Né en : ${p.birthYear}` : null,
+        p.transfermarktUrl ? `Transfermarkt : ${p.transfermarktUrl}${qid ? "" : " (sans fiche Wikidata)"}` : "Transfermarkt : aucune fiche trouvée",
+        p.notes ? `\n${p.notes}` : null,
+        p.sources.length ? `\nSources : ${p.sources.join(" · ")}` : null,
+      ].filter(Boolean).join("\n");
+      if (!qid && !p.currentClub && !p.birthYear) { alert(lines); return; }
+      if (!confirm(`${lines}\n\nAppliquer ${qid ? "cette fiche" : "ces indices (club, année)"} au contact ?`)) return;
+      await patchContact(cid, qid ? { pinWikidataId: qid } : { club: p.currentClub, birthYear: p.birthYear });
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Erreur");
+      setBusy(null);
+    }
+  }, [patchContact]);
+
   const rows: TableRow[] = useMemo(() => (d?.contacts ?? []).map((c) => ({
     id: c.id,
     name: c.name + (c.birthYear ? ` (${c.birthYear})` : ""),
@@ -102,11 +127,12 @@ export default function AdminAgent({ id }: { id: string }) {
         {d?.plan.plan !== "full" && c.unlocked && <span className="sub" title="Visible par l'agent">👁</span>}
         {c.private && <span className="sub" title="Réservé aux membres en accès complet">🔒 équipe</span>}
         <button className="link-btn" onClick={() => void patchContact(c.id, { name: c.name })}>Rafraîchir</button>
+        <button className="link-btn" onClick={() => void enrich(c.id)}>Enrichir (IA)</button>
         {(c.pinWikidata || c.pinAf) && <button className="link-btn" onClick={() => void patchContact(c.id, { pinWikidataId: null, pinApiFootballId: null })}>Désépingler</button>}
         <button className="link-btn danger" onClick={async () => { if (!confirm(`Supprimer ${c.name} ?`)) return; await api(`/api/admin/contacts/${c.id}`, { method: "DELETE" }); void load(); }}>Suppr.</button>
       </div>
     ),
-  })), [d, patchContact, load]);
+  })), [d, patchContact, load, enrich]);
   const pendingIds = (d?.contacts ?? []).filter((c) => !c.result || c.lastError).map((c) => c.id);
 
   if (!d) return <><AdminTopbar /><main className="wrap">{err ? <div className="err">{err}</div> : <p className="sub">Chargement…</p>}</main></>;

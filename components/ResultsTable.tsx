@@ -78,6 +78,7 @@ function initials(name: string) {
 }
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
+export type TrackFn = (kind: "call" | "whatsapp" | "email" | "transfermarkt", contactId: string, detail?: string) => void;
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
 export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note" | "agent"; value: string }>) => Promise<void>;
 
@@ -103,7 +104,7 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 }
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport, onSuggest, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
+export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -141,7 +142,7 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, bulk 
         </div>
       ) : <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>}
       {shown.length ? <ul className="cards">{shown.map((r) => (
-        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest}
+        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack}
           selected={bulk ? sel.has(r.id) : undefined}
           onSelect={bulk ? () => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; }) : undefined} />
       ))}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
@@ -165,18 +166,18 @@ function ReportLink({ onReport, id, phone }: { onReport: ReportFn; id: string; p
   );
 }
 
-function Reach({ r, onReport }: { r: TableRow; onReport?: ReportFn }) {
+function Reach({ r, onReport, onTrack }: { r: TableRow; onReport?: ReportFn; onTrack?: TrackFn }) {
   if (!r.phones?.length && !r.emails?.length) return null;
   return (
     <div className="reach">
       {r.phones?.map((p) => (
         <span key={p} className="reach-item">
-          <a className="reach-link" href={`tel:${p}`}>{p}</a>
-          {p.startsWith("+") && <a className="wa" href={`https://wa.me/${p.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${p}`}>WhatsApp</a>}
+          <a className="reach-link" href={`tel:${p}`} onClick={() => onTrack?.("call", r.id, p)}>{p}</a>
+          {p.startsWith("+") && <a className="wa" href={`https://wa.me/${p.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${p}`} onClick={() => onTrack?.("whatsapp", r.id, p)}>WhatsApp</a>}
           {onReport && <ReportLink onReport={onReport} id={r.id} phone={p} />}
         </span>
       ))}
-      {r.emails?.map((e) => <a key={e} className="reach-link" href={`mailto:${e}`}>{e}</a>)}
+      {r.emails?.map((e) => <a key={e} className="reach-link" href={`mailto:${e}`} onClick={() => onTrack?.("email", r.id, e)}>{e}</a>)}
     </div>
   );
 }
@@ -226,7 +227,7 @@ function RepLine({ r, onSuggest }: { r: TableRow; onSuggest?: SuggestFn }) {
   );
 }
 
-function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; selected?: boolean; onSelect?: () => void }) {
+function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; selected?: boolean; onSelect?: () => void }) {
   const pick = onSelect ? <input className="csel" type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={`Sélectionner ${r.name}`} /> : null;
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
@@ -264,7 +265,7 @@ function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r:
             {identified && <div className="cmeta">= {identified}</div>}
             {meta && <div className="cmeta">{meta}</div>}
           </div>
-          {x.transfermarktUrl && <a className="tm-btn" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer">Transfermarkt <span aria-hidden="true">↗</span></a>}
+          {x.transfermarktUrl && <a className="tm-btn" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer" onClick={() => onTrack?.("transfermarkt", r.id)}>Transfermarkt <span aria-hidden="true">↗</span></a>}
         </div>
 
         {profile && (
@@ -296,7 +297,7 @@ function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r:
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <RepLine r={r} onSuggest={onSuggest} />
-        <Reach r={r} onReport={onReport} />
+        <Reach r={r} onReport={onReport} onTrack={onTrack} />
         {onSuggest && <div className="suggest"><SuggestLink r={r} onSuggest={onSuggest} /></div>}
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
         {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}

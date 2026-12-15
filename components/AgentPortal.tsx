@@ -94,7 +94,11 @@ export default function AgentPortal({ token }: { token: string }) {
             <p className="sub">Votre carnet est en cours de préparation. Revenez un peu plus tard.</p>
           ) : (
             <>
-              <ContactBrowser rows={rows} onReport={async (contactId, phone) => {
+              <ContactBrowser rows={rows} onTrack={(kind, contactId, detail) => {
+                const body = JSON.stringify({ kind, contactId, detail });
+                const url = `/api/agent/${encodeURIComponent(token)}/event`;
+                if (!navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) void fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true });
+              }} onReport={async (contactId, phone) => {
                 const res = await fetch(`/api/agent/${encodeURIComponent(token)}/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, phone }) });
                 if (!res.ok) throw new Error("report failed");
               }} onSuggest={async (contactId, items) => {

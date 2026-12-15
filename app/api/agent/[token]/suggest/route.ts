@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
 import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { logEvent } from "@/lib/events";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -28,5 +29,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     await q("INSERT INTO rc_suggestions (id, contact_id, agent_id, source, kind, value) VALUES ($1,$2,$3,'agent',$4,$5) ON CONFLICT DO NOTHING",
       [crypto.randomUUID(), c.id, agent.id, i.kind, i.value!.trim().slice(0, i.kind === "note" || i.kind === "agent" ? 500 : 120)]);
   }
+  await logEvent(req, agent.id, "suggest", c.id, items.map((i) => `${i.kind}: ${i.value}`).join(" | "));
   return ok({ ok: true });
 }

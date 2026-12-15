@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { AgentPlan } from "@/lib/types";
+import { Activity } from "./Activity";
 import { api } from "./adminApi";
 import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome";
 
@@ -90,6 +91,8 @@ export default function AdminAgent({ id }: { id: string }) {
             {d.agent.unlocked ? ` ${d.agent.unlocked} contact(s) déjà ouverts pour cet utilisateur.` : ""}
           </p>
         </section>
+
+        <Activity agentId={id} title="Activité de l'utilisateur" limit={150} />
 
         <section className="card">
           <h2>Lien privé</h2>

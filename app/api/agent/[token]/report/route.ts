@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
 import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { logEvent } from "@/lib/events";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -29,5 +30,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     "INSERT INTO rc_reports (id, contact_id, agent_id, phone, note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
     [crypto.randomUUID(), b.contactId, agent.id, b.phone, typeof b.note === "string" ? b.note.slice(0, 300) : null],
   );
+  await logEvent(req, agent.id, "report", b.contactId, b.phone);
   return ok({ ok: true });
 }

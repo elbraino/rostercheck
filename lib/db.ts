@@ -106,6 +106,19 @@ ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
 ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
 
+CREATE TABLE IF NOT EXISTS rc_events (
+  id          bigserial PRIMARY KEY,
+  agent_id    uuid REFERENCES rc_agents(id) ON DELETE CASCADE,
+  kind        text NOT NULL,
+  contact_id  uuid REFERENCES rc_contacts(id) ON DELETE SET NULL,
+  detail      text,
+  ip          text,
+  ua          text,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rc_events_agent ON rc_events (agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS rc_events_time ON rc_events (created_at DESC);
+
 CREATE TABLE IF NOT EXISTS rc_codes (
   id          uuid PRIMARY KEY,
   code_hash   text UNIQUE NOT NULL,

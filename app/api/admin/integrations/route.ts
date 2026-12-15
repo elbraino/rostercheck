@@ -1,4 +1,5 @@
 import { type NextRequest } from "next/server";
+import { afUsedToday } from "@/lib/apifootball";
 import { guardAdmin, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function GET(req: NextRequest) {
       const r = await fetch("https://v3.football.api-sports.io/status", { headers: { "x-apisports-key": af } });
       const d = await r.json();
       const s = d?.response ?? {};
-      out.apiFootball = { configured: true, errors: d?.errors, plan: s?.subscription?.plan ?? null, active: s?.subscription?.active ?? null, requestsToday: s?.requests?.current ?? null, limitDay: s?.requests?.limit_day ?? null };
+      out.apiFootball = { configured: true, errors: d?.errors, plan: s?.subscription?.plan ?? null, active: s?.subscription?.active ?? null, requestsToday: s?.requests?.current ?? null, limitDay: s?.requests?.limit_day ?? null, usedByAppToday: await afUsedToday().catch(() => null), dailyBudget: Number(process.env.AF_DAILY ?? 95) };
     } catch (e) { out.apiFootball = { configured: true, error: String(e) }; }
   } else out.apiFootball = { configured: false };
   const ol = process.env.OSINT_API_KEY;

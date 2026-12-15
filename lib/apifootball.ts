@@ -1,3 +1,4 @@
+import { q } from "./db";
 import { fetchJson, UpstreamError } from "./http";
 import { nameSimilarity, searchTerm } from "./normalize";
 
@@ -31,9 +32,40 @@ export function apiFootballEnabled(): boolean {
   return Boolean(process.env.API_FOOTBALL_KEY);
 }
 
+const recent: number[] = [];
+const envInt = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
+
+/** Plan guards: per-minute spacing (AF_RPM, default 10 = free plan) and a daily budget (AF_DAILY, default 95). */
+async function budget(): Promise<void> {
+  const rpm = envInt("AF_RPM", 10);
+  for (;;) {
+    const now = Date.now();
+    while (recent.length && now - recent[0] > 60_000) recent.shift();
+    if (recent.length < rpm) break;
+    const wait = 60_000 - (now - recent[0]) + 50;
+    if (wait > 8_000) throw new UpstreamError("API-Football: per-minute budget reached");
+    await new Promise((r) => setTimeout(r, wait));
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  const [row] = await q<{ n: number }>(
+    `INSERT INTO rc_cache (key, payload, fetched_at) VALUES ($1, '{"n":1}', now())
+     ON CONFLICT (key) DO UPDATE SET payload = jsonb_build_object('n', (rc_cache.payload->>'n')::int + 1), fetched_at = now()
+     RETURNING (payload->>'n')::int AS n`,
+    [`af:${day}`],
+  );
+  if (row.n > envInt("AF_DAILY", 95)) throw new UpstreamError("API-Football: daily budget reached");
+  recent.push(Date.now());
+}
+
+export async function afUsedToday(): Promise<number> {
+  const [row] = await q<{ n: number }>("SELECT (payload->>'n')::int AS n FROM rc_cache WHERE key = $1", [`af:${new Date().toISOString().slice(0, 10)}`]);
+  return row?.n ?? 0;
+}
+
 async function call<T>(path: string, params: Record<string, string | number>): Promise<T> {
   const key = process.env.API_FOOTBALL_KEY;
   if (!key) throw new UpstreamError("API_FOOTBALL_KEY not configured");
+  await budget();
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
   const data = await fetchJson<Envelope<T>>(`${BASE}/${path}?${qs}`, { headers: { "x-apisports-key": key } });
   const errs = data.errors;

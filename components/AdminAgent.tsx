@@ -8,7 +8,7 @@ import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome
 
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = {
-  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; lastViewAt: string | null; unlocked: number };
+  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; lastViewAt: string | null; unlocked: number };
   catalog: { total: number; team: number };
   plan: AgentPlan;
   codes: Code[];
@@ -105,6 +105,14 @@ export default function AdminAgent({ id }: { id: string }) {
             {d.agent.lastViewAt ? `Dernière visite : ${new Date(d.agent.lastViewAt).toLocaleString("fr-FR")}.` : "Pas encore consulté."}{" "}
             <button className="link-btn danger" onClick={() => { if (confirm("Générer un nouveau lien ? L'ancien cessera de fonctionner.")) void patch({ rotateToken: true }, "Nouveau lien généré."); }}>Régénérer le lien</button>
           </p>
+        </section>
+
+        <section className="card">
+          <h2>Corrections de cet utilisateur</h2>
+          <label className="row" style={{ gap: 8 }}>
+            <input type="checkbox" checked={d.agent.trusted} onChange={(e) => void patch({ trusted: e.target.checked }, e.target.checked ? "Ses corrections s'appliqueront automatiquement." : "Ses corrections passeront par la validation.")} />
+            <span><b>Appliquer automatiquement</b> ses corrections (nom, club, représentant) et ses signalements de numéro erroné, sans validation admin.</span>
+          </label>
         </section>
 
         <section className="card">

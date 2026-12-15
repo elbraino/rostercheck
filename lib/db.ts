@@ -53,6 +53,7 @@ ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS role text;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS phones text[] NOT NULL DEFAULT '{}';
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS enrichment jsonb;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false;
+ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS trusted boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_check jsonb;

@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!validToken(token)) return jsonError("Lien invalide.", 404);
   const b = await readJson<{ contactId?: string; phone?: string; note?: string }>(req);
   if (!b?.contactId || !isUuid(b.contactId) || typeof b.phone !== "string") return jsonError("Requête invalide.", 400);
-  const [agent] = await q<{ id: string; full: boolean; team: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team FROM rc_agents WHERE token = $1", [token]);
+  const [agent] = await q<{ id: string; full: boolean; team: boolean; trusted: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team, trusted FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
   const recent = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_reports WHERE agent_id = $1 AND created_at > now() - interval '1 hour'", [agent.id]);
   if ((recent[0]?.n ?? 0) >= 30) return jsonError("Trop de signalements. Réessayez plus tard.", 429);
@@ -30,6 +30,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     "INSERT INTO rc_reports (id, contact_id, agent_id, phone, note) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
     [crypto.randomUUID(), b.contactId, agent.id, b.phone, typeof b.note === "string" ? b.note.slice(0, 300) : null],
   );
+  if (agent.trusted) {
+    await q("UPDATE rc_contacts SET phones = array_remove(phones, $2) WHERE id = $1", [b.contactId, b.phone]);
+    await q("UPDATE rc_reports SET status = 'removed', resolved_at = now() WHERE contact_id = $1 AND phone = $2 AND status = 'open'", [b.contactId, b.phone]);
+  }
   await logEvent(req, agent.id, "report", b.contactId, b.phone);
   return ok({ ok: true });
 }

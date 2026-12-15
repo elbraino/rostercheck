@@ -1,4 +1,4 @@
-import { apiFootballEnabled, fetchStatus, searchProfiles, type AfCandidate, type AfStatus } from "./apifootball";
+import { apiFootballEnabled, coachCurrent, fetchStatus, searchProfiles, type AfCandidate, type AfStatus } from "./apifootball";
 import { mapLimit } from "./http";
 import { cacheKey, coreTokens, nameSimilarity, normalizeName } from "./normalize";
 import { cleanName, CLUBWORDS, COUNTRY, detectRole, normText } from "./roles";
@@ -12,6 +12,7 @@ export type Deps = {
   people: (qids: string[]) => Promise<WikidataPerson[]>;
   afSearch: ((name: string) => Promise<AfCandidate[]>) | null;
   afStatus: ((p: AfCandidate) => Promise<AfStatus>) | null;
+  afCoach?: ((name: string, birthDate: string) => Promise<{ team: string; since: string | null } | null>) | null;
   cacheGet: (key: string) => Promise<Omit<ContactResult, "ref" | "name"> | null>;
   cacheSet: (key: string, value: Omit<ContactResult, "ref" | "name">) => Promise<void>;
   now: () => Date;
@@ -19,7 +20,7 @@ export type Deps = {
 
 export function defaultDeps(cache: Pick<Deps, "cacheGet" | "cacheSet">): Deps {
   const af = apiFootballEnabled();
-  return { search: searchQids, people: getPeople, afSearch: af ? searchProfiles : null, afStatus: af ? fetchStatus : null, now: () => new Date(), ...cache };
+  return { search: searchQids, people: getPeople, afSearch: af ? searchProfiles : null, afStatus: af ? fetchStatus : null, afCoach: af ? coachCurrent : null, now: () => new Date(), ...cache };
 }
 
 export function noCache(deps: Deps): Deps {
@@ -155,15 +156,22 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
     let afStatus: AfStatus | null = null;
     if (deps.afSearch && deps.afStatus && st.profile === "player" && p.birthDate) {
       try {
-        af = (await deps.afSearch(c.name)).find((x) => x.score >= 0.75 && x.birth?.date === p.birthDate) ?? null;
+        af = (await deps.afSearch(displayName(p, c.name))).find((x) => x.score >= 0.75 && x.birth?.date === p.birthDate) ?? null;
         if (af) { afStatus = await deps.afStatus(af); sources.push("api-football"); }
       } catch { /* enrichment is best effort */ }
     }
-    const club = afStatus?.currentClub ?? st.club;
+    let coachNow: { team: string; since: string | null } | null = null;
+    if (deps.afCoach && st.profile === "coach" && p.birthDate) {
+      try {
+        coachNow = await deps.afCoach(displayName(p, c.name), p.birthDate);
+        if (coachNow) sources.push("api-football");
+      } catch { /* best effort */ }
+    }
+    const club = afStatus?.currentClub ?? coachNow?.team ?? st.club;
     result = {
       category: conflict || confidenceLabel.startsWith("Faible") ? "to_verify" : "tm_profile",
       profile: st.profile,
-      statusText: afStatus?.currentClub ? `Joueur – ${afStatus.currentClub}${afStatus.injured ? " (blessé)" : ""}` : st.text,
+      statusText: afStatus?.currentClub ? `Joueur – ${afStatus.currentClub}${afStatus.injured ? " (blessé)" : ""}` : coachNow ? `Entraîneur – ${coachNow.team}` : st.text,
       matchedName: displayName(p, c.name),
       confidence: round(pick.score),
       confidenceLabel,
@@ -177,13 +185,13 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       nationality: p.nationality,
       position: p.positions.slice(0, 2).join(", ") || null,
       currentClub: club,
-      since: afStatus ? null : st.since,
+      since: afStatus ? null : coachNow ? coachNow.since : st.since,
       lastTransfer: afStatus?.lastTransfer ?? null,
       injured: afStatus?.injured ?? null,
       photo: af?.photo ?? null,
       sources,
       statusCheckedAt: nowIso,
-      note: afStatus ? null : "Statut issu de Wikidata : vérifier sur la fiche Transfermarkt (retard possible).",
+      note: afStatus || coachNow ? null : "Statut issu de Wikidata : vérifier sur la fiche Transfermarkt (retard possible).",
     };
   } else if (scored.length > 1) {
     result = {

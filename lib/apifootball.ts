@@ -111,3 +111,14 @@ export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
   const transfers = transfersResp.flatMap((r) => r.transfers ?? []);
   return deriveStatus(teams, transfers, profile);
 }
+
+/** Current club of a coach (open career spell), matched on exact birth date. */
+export async function coachCurrent(name: string, birthDate: string): Promise<{ team: string; since: string | null } | null> {
+  const term = searchTerm(name);
+  if (!term) return null;
+  type Coach = { name: string; firstname?: string | null; lastname?: string | null; birth?: { date: string | null }; career?: Array<{ team: { name: string }; start: string | null; end: string | null }> };
+  const rows = await call<Coach[]>("coachs", { search: term });
+  const c = rows.find((x) => x.birth?.date === birthDate && nameSimilarity(name, x.name ?? `${x.firstname ?? ""} ${x.lastname ?? ""}`) >= 0.6);
+  const open = c?.career?.filter((s) => s.team?.name && !s.end).sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""))[0];
+  return open ? { team: open.team.name, since: open.start ? open.start.slice(0, 4) : null } : null;
+}

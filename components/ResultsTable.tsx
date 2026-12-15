@@ -38,6 +38,7 @@ export type TableRow = {
   emails?: string[];
   result?: ContactResult | null;
   enrichment?: import("@/lib/types").Enrichment | null;
+  representation?: import("@/lib/types").Representation | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -78,7 +79,7 @@ function initials(name: string) {
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
-export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note"; value: string }>) => Promise<void>;
+export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note" | "agent"; value: string }>) => Promise<void>;
 
 function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
   const [state, setState] = useState<"idle" | "done" | "err">("idle");
@@ -198,6 +199,33 @@ function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
   );
 }
 
+/** Who represents the player, with the agency's public business contact. */
+function RepLine({ r, onSuggest }: { r: TableRow; onSuggest?: SuggestFn }) {
+  const rep = r.representation;
+  const [sent, setSent] = useState(false);
+  const ask = onSuggest && r.result?.profile === "player" ? (
+    sent ? <span className="report done">Envoyé ✓</span> : (
+      <button className="report" onClick={async () => {
+        const v = prompt("Représentant actuel (agent / agence, contact pro) :", rep ? [rep.agent, rep.agency].filter(Boolean).join(" · ") : "");
+        if (v === null || !v.trim()) return;
+        try { await onSuggest(r.id, [{ kind: "agent", value: v.trim() }]); setSent(true); } catch { /* ignore */ }
+      }}>{rep ? "Changement ?" : "Indiquer le représentant"}</button>
+    )
+  ) : null;
+  if (!rep || !(rep.agent || rep.agency)) return ask ? <div className="rep muted-text">{ask}</div> : null;
+  return (
+    <div className="rep">
+      <span className="tag">Représenté par</span>
+      <span>{[rep.agent, rep.agency].filter(Boolean).join(" · ")}{rep.fifaLicensed ? " · licence FIFA" : ""}</span>
+      {rep.website && <a href={rep.website} target="_blank" rel="noopener noreferrer">site ↗</a>}
+      {rep.officePhone && <a className="reach-link" href={`tel:${rep.officePhone.replace(/[^\d+]/g, "")}`}>{rep.officePhone}</a>}
+      {rep.businessEmail && <a href={`mailto:${rep.businessEmail}`}>{rep.businessEmail}</a>}
+      <span className="muted-text">· {rep.asOf ? `source ${rep.asOf}` : new Date(rep.checkedAt).toLocaleDateString("fr-FR")}</span>
+      {ask}
+    </div>
+  );
+}
+
 function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; selected?: boolean; onSelect?: () => void }) {
   const pick = onSelect ? <input className="csel" type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={`Sélectionner ${r.name}`} /> : null;
   const x = r.state === "open" ? r.result : null;
@@ -264,6 +292,7 @@ function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r:
 
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
+        <RepLine r={r} onSuggest={onSuggest} />
         <Reach r={r} onReport={onReport} />
         {onSuggest && <div className="suggest"><SuggestLink r={r} onSuggest={onSuggest} /></div>}
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}

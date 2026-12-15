@@ -85,6 +85,21 @@ export type AgentContactView = {
   locked: boolean;
   result?: ContactResult | null;
   enrichment?: Enrichment | null;
+  representation?: Representation | null;
+};
+
+/** Who represents a player, from public sources (Transfermarkt, agency site). Business contacts only. */
+export type Representation = {
+  agent: string | null;
+  agency: string | null;
+  website: string | null;
+  officePhone: string | null;
+  businessEmail: string | null;
+  fifaLicensed: boolean | null;
+  sources: string[];
+  asOf: string | null;
+  checkedAt: string;
+  origin: "web" | "admin" | "user";
 };
 
 /** Web-search (AI) identity check saved by the admin: shown alongside, never replaces, the sourced status. */

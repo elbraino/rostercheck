@@ -5,7 +5,15 @@ import { q } from "./db";
 export async function resolveSuggestion(sid: string, action: "approve" | "reject", override?: string): Promise<boolean> {
   const [s] = await q<{ contact_id: string; kind: string; value: string }>("SELECT contact_id, kind, value FROM rc_suggestions WHERE id = $1 AND status = 'open'", [sid]);
   if (!s) return false;
-  if (action === "approve" && s.kind !== "note") {
+  if (action === "approve" && s.kind === "agent") {
+    const raw = (override?.trim() ? override : s.value).trim();
+    let rep: Record<string, unknown>;
+    try { rep = JSON.parse(raw); if (typeof rep !== "object" || !rep) throw 0; }
+    catch { rep = { agent: raw.slice(0, 160), agency: null, website: null, officePhone: null, businessEmail: null, fifaLicensed: null, sources: [], asOf: null }; }
+    delete rep.confidence;
+    await q("UPDATE rc_contacts SET representation = $2, rep_checked_at = now() WHERE id = $1", [s.contact_id, JSON.stringify({ ...rep, origin: "admin", checkedAt: new Date().toISOString() })]);
+    await q("UPDATE rc_suggestions SET status = 'rejected', resolved_at = now() WHERE contact_id = $1 AND kind = 'agent' AND status = 'open' AND id <> $2", [s.contact_id, sid]);
+  } else if (action === "approve" && s.kind !== "note") {
     const value = (override?.trim() ? override : s.value).trim().slice(0, s.kind === "name" ? 120 : 80);
     const [row] = await q<ContactRow>(`UPDATE rc_contacts SET ${s.kind === "name" ? "name" : "club"} = $2 WHERE id = $1 RETURNING *`, [s.contact_id, value]);
     if (row) await classifyAndStore([row], true).catch(() => undefined);

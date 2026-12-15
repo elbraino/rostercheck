@@ -3,6 +3,7 @@ import { type NextRequest } from "next/server";
 import type { ContactRow } from "@/lib/contacts";
 import { q } from "@/lib/db";
 import { enrichConfigured, enrichContact } from "@/lib/enrich";
+import { pickPlayers, processRepresentation } from "@/lib/represent";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -51,5 +52,7 @@ export async function GET(req: NextRequest) {
       return "error";
     }
   }));
-  return ok({ processed: rows.length, results: done, today: today + rows.length });
+  const players = await pickPlayers(Math.min(Number(process.env.REP_BATCH ?? 3) || 3, 5));
+  const reps = await Promise.all(players.map((c) => processRepresentation(c)));
+  return ok({ processed: rows.length, results: done, today: today + rows.length, representation: reps });
 }

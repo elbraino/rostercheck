@@ -293,3 +293,6 @@ tr.is-sel td { background: var(--pitch-2); }
 .levels label { border: 1px solid var(--line); border-radius: 10px; padding: 12px; cursor: pointer; display: block; }
 .levels label:has(input:checked) { border-color: var(--pitch); background: var(--pitch-2); }
 .levels b { display: block; margin-bottom: 2px; }
+.rep { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 8px; font-size: 13.5px; color: var(--ink-2); }
+.rep .tag { font-family: var(--mono); font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--amber); background: var(--amber-2); border-radius: 4px; padding: 1px 5px; }
+.rep a { font-size: 12.5px; font-weight: 600; }

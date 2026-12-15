@@ -25,7 +25,7 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
     salesContact: process.env.SALES_CONTACT ?? null,
     contacts: rows.map((r) => {
       const open = plan.plan === "full" || plan.plan === "team" || r.unlocked;
-      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: open ? r.phones : [], emails: open ? r.emails : [], locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null };
+      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: open ? r.phones : [], emails: open ? r.emails : [], locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null };
     }),
   };
 }

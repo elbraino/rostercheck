@@ -7,7 +7,7 @@ import { api } from "./adminApi";
 import { AdminTopbar } from "./AdminHome";
 import { ContactBrowser, type TableRow } from "./ResultsTable";
 
-type Contact = { importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
+type Contact = { representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type _Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = { contacts: Contact[] };
 
@@ -118,6 +118,7 @@ export default function AdminBook() {
     emails: c.emails,
     result: c.result,
     enrichment: c.enrichment,
+    representation: c.representation,
     team: c.private,
     state: c.result ? "open" : c.lastError ? "error" : "pending",
     onPick: c.result?.category === "ambiguous" ? (cand) => void patchContact(c.id, cand.wikidataId ? { pinWikidataId: cand.wikidataId } : { pinApiFootballId: cand.apiFootballId }) : undefined,

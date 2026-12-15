@@ -47,8 +47,12 @@ function Login({ onDone }: { onDone: () => void }) {
 
 type Report = { contactId: string; phone: string; name: string; label: string | null; reports: number; lastAt: string; by: string[] | null; note: string | null };
 
-type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
-const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info" };
+type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note" | "agent"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
+const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info", agent: "Représentant" };
+function showValue(s: { kind: string; value: string }): string {
+  if (s.kind !== "agent") return s.value;
+  try { const r = JSON.parse(s.value); return [r.agent, r.agency, r.officePhone, r.businessEmail, r.asOf ? `(${r.asOf})` : null].filter(Boolean).join(" · "); } catch { return s.value; }
+}
 
 function Suggestions() {
   const [list, setList] = useState<Suggestion[] | null>(null);
@@ -93,7 +97,7 @@ function Suggestions() {
       <h2>Propositions de correction ({list.length})</h2>
       <div className="row" style={{ marginBottom: 10 }}>
         <div className="chips" style={{ margin: 0 }}>
-          {(["all", "name", "club", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
+          {(["all", "name", "club", "agent", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
           {(["all", "ia", "agent"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => setSrc(k)}>{k === "all" ? "Toutes sources" : k === "ia" ? "IA" : "Agents"}</button>)}
         </div>
       </div>
@@ -112,7 +116,7 @@ function Suggestions() {
               <tr key={s.id} className={sel.has(s.id) ? "is-sel" : undefined}>
                 <td><input type="checkbox" aria-label={`Sélectionner ${s.name}`} checked={sel.has(s.id)} onChange={() => toggle(s.id)} /></td>
                 <td className="who">{s.name}{s.label && s.label !== s.name && <div className="sub">{s.label}</div>}</td>
-                <td data-label="Proposition"><span className="sub">{KIND[s.kind]} :</span> <b>{s.value}</b></td>
+                <td data-label="Proposition"><span className="sub">{KIND[s.kind]} :</span> <b>{showValue(s)}</b></td>
                 <td data-label="Source" className="sub">{s.source === "ia" ? <>Recherche web (IA){s.sources?.length ? <> · <a href={s.sources[0]} target="_blank" rel="noopener noreferrer">source</a></> : null}</> : s.by ?? "Agent"} · {new Date(s.createdAt).toLocaleDateString("fr-FR")}</td>
                 <td className="row" style={{ gap: 8 }}>
                   {s.kind !== "note" && <button className="btn" disabled={busy === s.id} onClick={() => void act(s, "approve")}>Approuver</button>}

@@ -16,6 +16,7 @@ export type ContactRow = {
   emails: string[];
   private: boolean;
   enrichment: import("./types").Enrichment | null;
+  representation: import("./types").Representation | null;
   pin_wikidata: string | null;
   pin_af: number | null;
   result: ContactResult | null;

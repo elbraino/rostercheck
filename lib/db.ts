@@ -53,6 +53,8 @@ ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS role text;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS phones text[] NOT NULL DEFAULT '{}';
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS enrichment jsonb;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS private boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS emails text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);
@@ -100,6 +102,8 @@ CREATE TABLE IF NOT EXISTS rc_suggestions (
   created_at  timestamptz NOT NULL DEFAULT now(),
   resolved_at timestamptz
 );
+ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
+ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
 
 CREATE TABLE IF NOT EXISTS rc_codes (

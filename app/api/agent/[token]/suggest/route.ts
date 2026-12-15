@@ -13,7 +13,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const { token } = await params;
   if (!validToken(token)) return jsonError("Lien invalide.", 404);
   const b = await readJson<{ contactId?: string; items?: Array<{ kind?: string; value?: string }> }>(req);
-  const items = (b?.items ?? []).filter((i) => ["name", "club", "note"].includes(i.kind ?? "") && typeof i.value === "string" && i.value.trim().length >= 2).slice(0, 3);
+  const items = (b?.items ?? []).filter((i) => ["name", "club", "note", "agent"].includes(i.kind ?? "") && typeof i.value === "string" && i.value.trim().length >= 2).slice(0, 3);
   if (!b?.contactId || !isUuid(b.contactId) || !items.length) return jsonError("Requête invalide.", 400);
   const [agent] = await q<{ id: string; full: boolean; team: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!c) return jsonError("Introuvable.", 404);
   for (const i of items) {
     await q("INSERT INTO rc_suggestions (id, contact_id, agent_id, source, kind, value) VALUES ($1,$2,$3,'agent',$4,$5) ON CONFLICT DO NOTHING",
-      [crypto.randomUUID(), c.id, agent.id, i.kind, i.value!.trim().slice(0, i.kind === "note" ? 500 : 120)]);
+      [crypto.randomUUID(), c.id, agent.id, i.kind, i.value!.trim().slice(0, i.kind === "note" || i.kind === "agent" ? 500 : 120)]);
   }
   return ok({ ok: true });
 }

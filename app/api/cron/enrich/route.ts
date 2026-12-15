@@ -1,0 +1,55 @@
+import crypto from "node:crypto";
+import { type NextRequest } from "next/server";
+import type { ContactRow } from "@/lib/contacts";
+import { q } from "@/lib/db";
+import { enrichConfigured, enrichContact } from "@/lib/enrich";
+import { jsonError, ok } from "@/lib/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z ]/g, "").trim();
+
+/**
+ * Background web (AI) checks, a few contacts per call (cron every few minutes).
+ * Order: contacts with no identified profile, then namesakes / to verify, then players whose
+ * current club is not confirmed by API-Football. High-confidence results show as a dated "Web" line;
+ * name and club changes go to the admin approval queue. Capped per day by ENRICH_DAILY.
+ */
+export async function GET(req: NextRequest) {
+  const secret = process.env.CRON_SECRET ?? "";
+  const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
+  if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
+  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing" });
+  const daily = Number(process.env.ENRICH_DAILY ?? 800);
+  const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
+  if (today >= daily) return ok({ skipped: "daily cap", today });
+  const batch = Math.min(Number(process.env.ENRICH_BATCH ?? 5) || 5, 8, daily - today);
+  const rows = await q<ContactRow>(
+    `SELECT * FROM rc_contacts
+     WHERE result IS NOT NULL AND position(' ' in trim(name)) > 0
+       AND (enrichment IS NULL OR (enrichment->>'checkedAt')::timestamptz < now() - interval '60 days')
+     ORDER BY CASE
+       WHEN result->>'category' = 'not_found' THEN 0
+       WHEN result->>'category' IN ('ambiguous','to_verify') THEN 1
+       WHEN result->>'profile' IN ('player','coach') AND NOT (result->'sources') ? 'api-football' THEN 2
+       ELSE 3 END, created_at
+     LIMIT $1`,
+    [batch],
+  );
+  const done = await Promise.all(rows.map(async (c) => {
+    try {
+      const p = await enrichContact(c);
+      await q("UPDATE rc_contacts SET enrichment = $2 WHERE id = $1", [c.id, JSON.stringify({ ...p, checkedAt: new Date().toISOString() })]);
+      if (p.confidence !== "low") {
+        if (p.matchedName && fold(p.matchedName) !== fold(c.name)) await q("INSERT INTO rc_suggestions (id, contact_id, source, kind, value) VALUES ($1,$2,'ia','name',$3) ON CONFLICT DO NOTHING", [crypto.randomUUID(), c.id, p.matchedName]);
+        if (p.currentClub && fold(p.currentClub) !== fold(c.club ?? "")) await q("INSERT INTO rc_suggestions (id, contact_id, source, kind, value) VALUES ($1,$2,'ia','club',$3) ON CONFLICT DO NOTHING", [crypto.randomUUID(), c.id, p.currentClub]);
+      }
+      return p.confidence;
+    } catch {
+      return "error";
+    }
+  }));
+  return ok({ processed: rows.length, results: done, today: today + rows.length });
+}

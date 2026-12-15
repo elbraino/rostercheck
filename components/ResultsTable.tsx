@@ -167,7 +167,7 @@ const ROLE_FR: Record<string, string> = { player: "Joueur", coach: "Entraîneur"
 /** Web-search (AI) check: current role/club as found online, dated, with its own Transfermarkt link if any. */
 function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
   const e = r.enrichment;
-  if (!e || (!e.currentClub && !e.transfermarktUrl)) return null;
+  if (!e || e.confidence !== "high" || (!e.currentClub && !e.transfermarktUrl)) return null;
   const role = e.role ? ROLE_FR[e.role] ?? "" : "";
   const who = e.matchedName && fold(e.matchedName) !== fold(r.name) ? `${e.matchedName} · ` : "";
   return (

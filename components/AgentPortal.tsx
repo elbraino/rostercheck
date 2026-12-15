@@ -96,6 +96,9 @@ export default function AgentPortal({ token }: { token: string }) {
               <ContactBrowser rows={rows} onReport={async (contactId, phone) => {
                 const res = await fetch(`/api/agent/${encodeURIComponent(token)}/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, phone }) });
                 if (!res.ok) throw new Error("report failed");
+              }} onSuggest={async (contactId, items) => {
+                const res = await fetch(`/api/agent/${encodeURIComponent(token)}/suggest`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, items }) });
+                if (!res.ok) throw new Error("suggest failed");
               }} />
             </>
           )}

@@ -42,6 +42,48 @@ function Login({ onDone }: { onDone: () => void }) {
 
 type Report = { contactId: string; phone: string; name: string; label: string | null; reports: number; lastAt: string; by: string[] | null; note: string | null };
 
+type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
+const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info" };
+
+function Suggestions() {
+  const [list, setList] = useState<Suggestion[] | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(async () => { try { setList((await api<{ suggestions: Suggestion[] }>("/api/admin/suggestions")).suggestions); } catch { setList([]); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  if (!list || list.length === 0) return null;
+  const act = async (s: Suggestion, action: "approve" | "reject", edit = false) => {
+    let value: string | undefined;
+    if (edit) { const v = prompt(`${KIND[s.kind]} pour ${s.name} :`, s.value); if (v === null) return; value = v; }
+    setBusy(s.id);
+    try { await api(`/api/admin/suggestions/${s.id}`, { method: "POST", json: { action, value } }); } finally { setBusy(null); }
+    await load();
+  };
+  return (
+    <section className="card">
+      <h2>Propositions de correction ({list.length})</h2>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Contact</th><th>Proposition</th><th>Source</th><th></th></tr></thead>
+          <tbody>
+            {list.map((s) => (
+              <tr key={s.id}>
+                <td className="who">{s.name}{s.label && s.label !== s.name && <div className="sub">{s.label}</div>}</td>
+                <td data-label="Proposition"><span className="sub">{KIND[s.kind]} :</span> <b>{s.value}</b></td>
+                <td data-label="Source" className="sub">{s.source === "ia" ? <>Recherche web (IA){s.sources?.length ? <> · <a href={s.sources[0]} target="_blank" rel="noopener noreferrer">source</a></> : null}</> : s.by ?? "Agent"} · {new Date(s.createdAt).toLocaleDateString("fr-FR")}</td>
+                <td className="row" style={{ gap: 8 }}>
+                  {s.kind !== "note" && <button className="btn" disabled={busy === s.id} onClick={() => void act(s, "approve")}>Approuver</button>}
+                  {s.kind !== "note" && <button className="btn ghost" disabled={busy === s.id} onClick={() => void act(s, "approve", true)}>Modifier</button>}
+                  <button className="btn ghost" disabled={busy === s.id} onClick={() => void act(s, "reject")}>{s.kind === "note" ? "Lu" : "Rejeter"}</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 function Reports() {
   const [list, setList] = useState<Report[] | null>(null);
   const load = useCallback(async () => { try { setList((await api<{ reports: Report[] }>("/api/admin/reports")).reports); } catch { setList([]); } }, []);
@@ -100,6 +142,7 @@ export default function AdminHome() {
     <>
       <AdminTopbar />
       <main className="wrap">
+        <Suggestions />
         <Reports />
         <section className="card">
           <h2>Nouvel agent</h2>

@@ -88,6 +88,19 @@ CREATE TABLE IF NOT EXISTS rc_reports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS rc_reports_open ON rc_reports (contact_id, phone, agent_id) WHERE status = 'open';
 
+CREATE TABLE IF NOT EXISTS rc_suggestions (
+  id          uuid PRIMARY KEY,
+  contact_id  uuid NOT NULL REFERENCES rc_contacts(id) ON DELETE CASCADE,
+  agent_id    uuid REFERENCES rc_agents(id) ON DELETE SET NULL,
+  source      text NOT NULL CHECK (source IN ('agent','ia')),
+  kind        text NOT NULL CHECK (kind IN ('name','club','note')),
+  value       text NOT NULL,
+  status      text NOT NULL DEFAULT 'open' CHECK (status IN ('open','approved','rejected')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
+
 CREATE TABLE IF NOT EXISTS rc_codes (
   id          uuid PRIMARY KEY,
   code_hash   text UNIQUE NOT NULL,

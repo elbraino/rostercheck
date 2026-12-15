@@ -72,9 +72,31 @@ function initials(name: string) {
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
+export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note"; value: string }>) => Promise<void>;
+
+function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
+  const [state, setState] = useState<"idle" | "done" | "err">("idle");
+  if (state === "done") return <span className="report done">Proposition envoyée ✓</span>;
+  return (
+    <button className="report" onClick={async () => {
+      const name = prompt("Nom correct (laisser tel quel si bon) :", r.name);
+      if (name === null) return;
+      const club = prompt("Club / fonction actuelle (optionnel) :", "");
+      if (club === null) return;
+      const note = prompt("Autre information pour l'administrateur (optionnel) :", "");
+      if (note === null) return;
+      const items: Array<{ kind: "name" | "club" | "note"; value: string }> = [];
+      if (name.trim() && name.trim() !== r.name) items.push({ kind: "name", value: name.trim() });
+      if (club.trim()) items.push({ kind: "club", value: club.trim() });
+      if (note.trim()) items.push({ kind: "note", value: note.trim() });
+      if (!items.length) return;
+      try { await onSuggest(r.id, items); setState("done"); } catch { setState("err"); }
+    }}>{state === "err" ? "Réessayer" : "Proposer une correction"}</button>
+  );
+}
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn }) {
+export function ContactBrowser({ rows, admin = false, onReport, onSuggest }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -103,7 +125,7 @@ export function ContactBrowser({ rows, admin = false, onReport }: { rows: TableR
         ))}
       </div>
       <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>
-      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
+      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
       {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus · {filtered.length - limit} restants</button>}
     </div>
   );
@@ -158,7 +180,7 @@ function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
   );
 }
 
-function ContactCard({ r, admin, onReport }: { r: TableRow; admin: boolean; onReport?: ReportFn }) {
+function ContactCard({ r, admin, onReport, onSuggest }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn }) {
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
 
@@ -222,6 +244,7 @@ function ContactCard({ r, admin, onReport }: { r: TableRow; admin: boolean; onRe
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <Reach r={r} onReport={onReport} />
+        {onSuggest && <div className="suggest"><SuggestLink r={r} onSuggest={onSuggest} /></div>}
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
         {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}
       </div>

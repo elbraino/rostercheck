@@ -10,7 +10,7 @@ export function AdminTopbar({ title }: { title?: string }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="brand"><span className="brand-mark" /> <a href="/admin" style={{ color: "#fff", textDecoration: "none" }}>RosterCheck</a> <small>back office{title ? ` · ${title}` : ""}</small></div>
+        <div className="brand"><span className="brand-mark" /> <a href="/admin" style={{ color: "#fff", textDecoration: "none" }}>Mercato.help</a> <small>back office{title ? ` · ${title}` : ""}</small></div>
         <button className="plan" style={{ background: "transparent", cursor: "pointer" }} onClick={async () => { await fetch("/api/admin/login", { method: "DELETE" }); location.href = "/admin"; }}>Déconnexion</button>
       </div>
     </header>

@@ -62,7 +62,7 @@ export default function AgentPortal({ token }: { token: string }) {
     <>
       <header className="topbar">
         <div className="topbar-inner">
-          <div className="brand"><span className="brand-mark" /> RosterCheck <small className="hide-sm">{view?.agent.name ?? ""}</small></div>
+          <div className="brand"><span className="brand-mark" /> Mercato.help <small className="hide-sm">{view?.agent.name ?? ""}</small></div>
           <div className="plan">{view ? planText(view) : "…"}</div>
         </div>
       </header>

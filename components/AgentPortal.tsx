@@ -105,7 +105,6 @@ export default function AgentPortal({ token }: { token: string }) {
           )}
         </section>
       </main>
-      <footer className="foot">Statuts : API-Football (licence api-sports.io). Liens Transfermarkt via Wikidata (CC0). Service indépendant, non affilié à Transfermarkt ni à la FIFA. Vérifiez toujours un statut avant toute démarche contractuelle.</footer>
     </>
   );
 }

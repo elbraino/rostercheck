@@ -5,7 +5,8 @@ describe("parseCsv", () => {
   it("reads headers in French with first/last name split", () => {
     const csv = "Prénom;Nom;Date de naissance;Club;Téléphone\nAchraf;Hakimi;04/11/1998;PSG;+33600000000\nPlombier;;;;0611\n";
     const out = parseCsv(csv);
-    expect(out).toEqual([
+    expect(out[0].phones).toEqual(["+33600000000"]);
+    expect(out).toMatchObject([
       { name: "Achraf Hakimi", birthYear: 1998, club: "PSG", nationality: null },
       { name: "Plombier", birthYear: null, club: null, nationality: null },
     ]);
@@ -28,6 +29,7 @@ describe("parseVcf", () => {
     const out = parseVcf(vcf);
     expect(out[0]).toMatchObject({ name: "Achraf Hakimi", birthYear: 1998, club: "Paris SG", nationality: null });
     expect(out[1].name).toBe("Kylian Mbappé");
+    expect(out[0].phones).toEqual(["+33600000000"]);
     expect(out).toHaveLength(2);
   });
 });

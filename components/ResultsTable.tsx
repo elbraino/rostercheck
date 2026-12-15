@@ -27,6 +27,8 @@ export type TableRow = {
   name: string;
   role?: ContactRole | null;
   label?: string | null;
+  phones?: string[];
+  emails?: string[];
   result?: ContactResult | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
@@ -57,7 +59,7 @@ export function ContactBrowser({ rows, admin = false, exportName }: { rows: Tabl
     const f = fold(q.trim());
     return rows
       .filter((r) => (cat === "all" || (r.state === "open" && r.result?.category === cat)) && (!role || r.role === role))
-      .filter((r) => !f || fold([r.name, r.label ?? "", r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? ""].join(" ")).includes(f))
+      .filter((r) => !f || fold([r.name, r.label ?? "", ...(r.phones ?? []), ...(r.emails ?? []), r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? ""].join(" ")).includes(f))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
   }, [rows, cat, role, q]);
   const shown = filtered.slice(0, limit);
@@ -85,6 +87,24 @@ export function ContactBrowser({ rows, admin = false, exportName }: { rows: Tabl
       <ResultsTable rows={shown} admin={admin} />
       {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus ({filtered.length - limit} restants)</button>}
     </>
+  );
+}
+
+function ContactInfo({ r }: { r: TableRow }) {
+  if (!r.phones?.length && !r.emails?.length) return null;
+  return (
+    <div className="contact-info">
+      {r.phones?.map((p) => {
+        const digits = p.replace(/\D/g, "");
+        return (
+          <span key={p} className="ci">
+            <a href={`tel:${p}`}>{p}</a>
+            {p.startsWith("+") && <a className="wa" href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
+          </span>
+        );
+      })}
+      {r.emails?.map((e) => <span key={e} className="ci"><a href={`mailto:${e}`}>{e}</a></span>)}
+    </div>
   );
 }
 
@@ -149,6 +169,7 @@ export function ResultsTable({ rows, admin = false }: { rows: TableRow[]; admin?
                   {x.matchedName && fold(x.matchedName) !== fold(r.name) && <div className="sub">= {x.matchedName}</div>}
                   {meta && <div className="sub">{meta}</div>}
                   {r.label && fold(r.label) !== fold(r.name) && <div className="sub label">{r.label}</div>}
+                  <ContactInfo r={r} />
                 </td>
                 <td data-label="Catégorie">
                   <span className={`pill ${x.category}`}>{CATEGORY_LABEL[x.category]}</span>
@@ -176,13 +197,13 @@ function csvEscape(v: unknown): string {
 }
 
 export function exportCsv(rows: TableRow[], filename: string) {
-  const header = ["Contact", "Libellé carnet", "Rôle", "Catégorie", "Profil", "Statut actuel", "Club / équipe", "Depuis", "Identifié comme", "Âge", "Nationalité", "Poste", "Fiche Transfermarkt", "Autre fiche", "Confiance", "Mis à jour"];
+  const header = ["Contact", "Téléphone(s)", "E-mail(s)", "Libellé carnet", "Rôle", "Catégorie", "Profil", "Statut actuel", "Club / équipe", "Depuis", "Identifié comme", "Âge", "Nationalité", "Poste", "Fiche Transfermarkt", "Autre fiche", "Confiance", "Mis à jour"];
   const lines = rows
     .filter((r) => r.state === "open" && r.result)
     .map((r) => {
       const x = r.result!;
       return [
-        r.name, r.label, r.role ? ROLE_LABEL[r.role] : "", CATEGORY_LABEL[x.category], x.profile ? PROFILE_LABEL[x.profile] : "", x.statusText, x.currentClub, x.since,
+        r.name, (r.phones ?? []).join(" | "), (r.emails ?? []).join(" | "), r.label, r.role ? ROLE_LABEL[r.role] : "", CATEGORY_LABEL[x.category], x.profile ? PROFILE_LABEL[x.profile] : "", x.statusText, x.currentClub, x.since,
         x.matchedName, x.age, x.nationality, x.position,
         x.transfermarktUrl ?? (x.candidates ?? []).map((c) => c.transfermarktUrl).filter(Boolean).join(" | "), x.transfermarktUrl2, x.confidenceLabel,
         new Date(x.statusCheckedAt).toLocaleDateString("fr-FR"),

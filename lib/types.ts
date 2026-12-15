@@ -8,6 +8,8 @@ export type ContactInput = {
   /** Raw label(s) as saved in the phone, used for role and club hints */
   label?: string | null;
   role?: ContactRole | null;
+  phones?: string[];
+  emails?: string[];
   /** Set by the back office to resolve homonyms */
   pinWikidataId?: string | null;
   pinApiFootballId?: number | null;
@@ -78,6 +80,8 @@ export type AgentContactView = {
   name: string;
   role?: ContactRole | null;
   label?: string | null;
+  phones?: string[];
+  emails?: string[];
   locked: boolean;
   result?: ContactResult | null;
 };

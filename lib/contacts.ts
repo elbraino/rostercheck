@@ -12,6 +12,8 @@ export type ContactRow = {
   nationality: string | null;
   label: string | null;
   role: ContactRole | null;
+  phones: string[];
+  emails: string[];
   pin_wikidata: string | null;
   pin_af: number | null;
   result: ContactResult | null;

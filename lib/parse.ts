@@ -10,6 +10,8 @@ const FIRST_KEYS = ["first name", "firstname", "prenom", "prénom", "given name"
 const LAST_KEYS = ["last name", "lastname", "surname", "nom de famille", "family name"];
 const YEAR_KEYS = ["birth year", "annee", "année", "annee de naissance", "année de naissance", "year", "dob", "date de naissance", "birthday", "birth date", "naissance"];
 const CLUB_KEYS = ["club", "team", "equipe", "équipe"];
+const PHONE_KEYS = ["phone", "telephone", "téléphone", "tel", "mobile", "portable", "gsm", "whatsapp", "phone number"];
+const EMAIL_KEYS = ["email", "e-mail", "mail", "courriel", "email address"];
 const NAT_KEYS = ["nationality", "nationalite", "nationalité", "pays", "country"];
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[_\-.]+/g, " ").trim();
@@ -44,6 +46,8 @@ export function fromRows(rows: Record<string, unknown>[]): ParsedContact[] {
   const yearK = findKey(headers, YEAR_KEYS);
   const clubK = findKey(headers, CLUB_KEYS);
   const natK = findKey(headers, NAT_KEYS);
+  const phoneKs = headers.filter((h) => PHONE_KEYS.some((k) => norm(h) === norm(k) || norm(h).includes(norm(k)) && norm(k).length >= 5));
+  const emailKs = headers.filter((h) => EMAIL_KEYS.some((k) => norm(h) === norm(k) || norm(h).includes("mail")));
   // French exports: "Prénom" + "Nom" means Nom is the family name
   if (firstK && !lastK && nameK && nameK !== firstK && norm(nameK) === "nom") lastK = nameK;
   const out: ParsedContact[] = [];
@@ -53,7 +57,7 @@ export function fromRows(rows: Record<string, unknown>[]): ParsedContact[] {
     if (!name && nameK && nameK !== firstK && nameK !== lastK) name = str(nameK);
     if (!name) name = str(headers[0]);
     if (!looksLikePerson(name)) continue;
-    out.push({ name, birthYear: extractYear(yearK ? r[yearK] : null), club: str(clubK) || null, nationality: str(natK) || null });
+    out.push({ name, birthYear: extractYear(yearK ? r[yearK] : null), club: str(clubK) || null, nationality: str(natK) || null, phones: phoneKs.flatMap((k) => str(k).split(/[,;/]/)).filter(Boolean), emails: emailKs.flatMap((k) => str(k).split(/[,;\s]+/)).filter((e) => e.includes("@")) });
   }
   return out;
 }
@@ -92,10 +96,10 @@ function decodeVcfValue(line: string): string {
 
 export function parseVcf(text: string): ParsedContact[] {
   const out: ParsedContact[] = [];
-  let cur: { fn?: string; n?: string; bday?: string; org?: string } | null = null;
+  let cur: { fn?: string; n?: string; bday?: string; org?: string; tel: string[]; email: string[] } | null = null;
   for (const line of unfoldVcf(text)) {
     const key = line.split(/[;:]/)[0].toUpperCase().replace(/^ITEM\d+\./, "");
-    if (key === "BEGIN" && /VCARD/i.test(line)) cur = {};
+    if (key === "BEGIN" && /VCARD/i.test(line)) cur = { tel: [], email: [] };
     else if (key === "END" && cur) {
       let name = cur.fn ?? "";
       if (!name && cur.n) {
@@ -105,7 +109,7 @@ export function parseVcf(text: string): ParsedContact[] {
       const org = cur.org?.split(";")[0] || null;
       if (looksLikePerson(name)) {
         const label = org ? `${name} · ${org}` : name;
-        out.push({ name: cleanName(name).name, label, role: detectRole(label), birthYear: extractYear(cur.bday), club: org, nationality: null });
+        out.push({ name: cleanName(name).name, label, role: detectRole(label), birthYear: extractYear(cur.bday), club: org, nationality: null, phones: cur.tel, emails: cur.email });
       }
       cur = null;
     } else if (cur) {
@@ -113,6 +117,10 @@ export function parseVcf(text: string): ParsedContact[] {
       else if (key === "N") cur.n = decodeVcfValue(line);
       else if (key === "BDAY") cur.bday = decodeVcfValue(line);
       else if (key === "ORG") cur.org = decodeVcfValue(line);
+      else if (key === "TEL") {
+        const waid = line.match(/waid=(\d+)/i);
+        cur.tel.push(waid ? "+" + waid[1] : decodeVcfValue(line));
+      } else if (key === "EMAIL") cur.email.push(decodeVcfValue(line));
     }
   }
   return out;
@@ -143,13 +151,20 @@ export function parsePaste(text: string): ParsedContact[] {
 }
 
 export function dedupe(list: ParsedContact[]): ParsedContact[] {
-  const seen = new Set<string>();
-  return list.filter((c) => {
+  const byKey = new Map<string, ParsedContact>();
+  for (const c of list) {
     const k = `${norm(c.name)}|${c.birthYear ?? ""}`;
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
+    const prev = byKey.get(k);
+    if (!prev) {
+      byKey.set(k, { ...c, phones: [...(c.phones ?? [])], emails: [...(c.emails ?? [])] });
+      continue;
+    }
+    for (const p of c.phones ?? []) if (!prev.phones!.includes(p)) prev.phones!.push(p);
+    for (const e of c.emails ?? []) if (!prev.emails!.includes(e)) prev.emails!.push(e);
+    if (!prev.club && c.club) prev.club = c.club;
+    if ((!prev.label || prev.label === prev.name) && c.label) prev.label = c.label;
+  }
+  return [...byKey.values()];
 }
 
 export async function parseFile(file: File): Promise<ParsedContact[]> {

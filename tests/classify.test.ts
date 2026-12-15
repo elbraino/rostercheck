@@ -7,7 +7,7 @@ const NOW = new Date("2026-12-14T12:00:00Z");
 const sp = (kind: Spell["kind"], team: string, start: string | null, end: string | null = null, national = false): Spell => ({ kind, team, start, end, national });
 
 function person(q: string, label: string, o: Partial<WikidataPerson> = {}): WikidataPerson {
-  return { wikidataId: q, label, names: [label], description: null, tmPlayerId: q.slice(1), tmManagerId: null, birthDate: "1990-01-01", deathDate: null, nationality: "Spain", positions: [], spells: [], image: null, ...o };
+  return { wikidataId: q, label, names: [label], description: null, tmPlayerId: q.slice(1), tmManagerId: null, birthDate: "1990-01-01", deathDate: null, nationality: "Spain", positions: [], spells: [], image: null, altProfiles: [], ...o };
 }
 
 function deps(list: WikidataPerson[]): Deps {

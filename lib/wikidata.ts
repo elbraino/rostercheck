@@ -27,6 +27,8 @@ export type WikidataPerson = {
   spells: Spell[];
   /** Wikimedia Commons portrait (P18), as a small thumbnail URL. */
   image: string | null;
+  /** Fallback profiles when there is no Transfermarkt ID, best first. */
+  altProfiles: Array<{ source: string; url: string }>;
 };
 
 type Binding = Record<string, { value: string } | undefined>;
@@ -63,7 +65,7 @@ async function sparql(query: string, timeoutMs = 25000): Promise<Binding[]> {
 
 export function searchQuery(names: string[]): string {
   return `SELECT DISTINCT ?name ?title WHERE { VALUES ?name { ${names.map(lit).join(" ")} }
-  BIND(CONCAT(?name, " haswbstatement:P2446|P2447") AS ?s)
+  BIND(CONCAT(?name, " haswbstatement:P2446|P2447|P5750|P2369|P2020") AS ?s)
   SERVICE wikibase:mwapi { bd:serviceParam wikibase:api "Search"; wikibase:endpoint "www.wikidata.org"; mwapi:srsearch ?s; mwapi:srlimit "6". ?title wikibase:apiOutput mwapi:title. } }`;
 }
 
@@ -97,11 +99,14 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   }
   const vals = qids.map((q) => "wd:" + q).join(" ");
   const [core, names, spells] = await Promise.all([
-    sparql(`SELECT ?item ?label ?desc ?tmp ?tmm ?dob ?dod ?img ?natLabel ?posLabel WHERE { VALUES ?item { ${vals} }
+    sparql(`SELECT ?item ?label ?desc ?tmp ?tmm ?dob ?dod ?img ?fbr ?sw ?wf ?wpen ?wpfr ?natLabel ?posLabel WHERE { VALUES ?item { ${vals} }
       OPTIONAL { ?item rdfs:label ?label FILTER(LANG(?label) IN ("en","mul")) }
       OPTIONAL { ?item schema:description ?desc FILTER(LANG(?desc)="en") }
       OPTIONAL { ?item wdt:P2446 ?tmp } OPTIONAL { ?item wdt:P2447 ?tmm }
       OPTIONAL { ?item wdt:P569 ?dob } OPTIONAL { ?item wdt:P570 ?dod } OPTIONAL { ?item wdt:P18 ?img }
+      OPTIONAL { ?item wdt:P5750 ?fbr } OPTIONAL { ?item wdt:P2369 ?sw } OPTIONAL { ?item wdt:P2020 ?wf }
+      OPTIONAL { ?wpen schema:about ?item; schema:isPartOf <https://en.wikipedia.org/> }
+      OPTIONAL { ?wpfr schema:about ?item; schema:isPartOf <https://fr.wikipedia.org/> }
       OPTIONAL { ?item wdt:P1532 ?nat } OPTIONAL { ?item wdt:P413 ?pos }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es". ?nat rdfs:label ?natLabel. ?pos rdfs:label ?posLabel. } }`),
     sparql(`SELECT ?item ?n WHERE { VALUES ?item { ${vals} } { ?item rdfs:label ?n } UNION { ?item skos:altLabel ?n }
@@ -118,7 +123,7 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   const people = new Map<string, WikidataPerson>();
   const get = (q: string) => {
     let p = people.get(q);
-    if (!p) people.set(q, (p = { wikidataId: q, label: q, names: [], description: null, tmPlayerId: null, tmManagerId: null, birthDate: null, deathDate: null, nationality: null, positions: [], spells: [], image: null }));
+    if (!p) people.set(q, (p = { wikidataId: q, label: q, names: [], description: null, tmPlayerId: null, tmManagerId: null, birthDate: null, deathDate: null, nationality: null, positions: [], spells: [], image: null, altProfiles: [] }));
     return p;
   };
   for (const r of core) {
@@ -130,6 +135,12 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
     if (r.dob?.value) p.birthDate = r.dob.value.slice(0, 10);
     if (r.dod?.value) p.deathDate = r.dod.value.slice(0, 10);
     if (r.img?.value && !p.image) p.image = commonsThumb(r.img.value);
+    const addAlt = (source: string, url: string) => { if (!p.altProfiles.some((a) => a.source === source)) p.altProfiles.push({ source, url }); };
+    if (r.fbr?.value) addAlt("FBref", `https://fbref.com/en/players/${encodeURIComponent(r.fbr.value)}/`);
+    if (r.sw?.value) addAlt("Soccerway", `https://int.soccerway.com/players/-/${encodeURIComponent(r.sw.value)}/`);
+    if (r.wf?.value) addAlt("WorldFootball", `https://www.worldfootball.net/player_summary/${encodeURIComponent(r.wf.value)}/`);
+    if (r.wpfr?.value) addAlt("Wikipédia", r.wpfr.value);
+    else if (r.wpen?.value) addAlt("Wikipedia", r.wpen.value);
     p.nationality ??= r.natLabel?.value ?? null;
     if (r.posLabel?.value && !p.positions.includes(r.posLabel.value)) p.positions.push(r.posLabel.value);
   }
@@ -147,7 +158,10 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
     });
   }
   for (const p of people.values()) if (!p.names.length) p.names.push(p.label);
-  return [...people.values()].filter((p) => p.tmPlayerId || p.tmManagerId);
+  const ORDER = ["FBref", "Soccerway", "WorldFootball", "Wikipédia", "Wikipedia"];
+  for (const p of people.values()) p.altProfiles.sort((a, b) => ORDER.indexOf(a.source) - ORDER.indexOf(b.source));
+  // Keep people with a Transfermarkt ID or, failing that, a football database profile (not just Wikipedia).
+  return [...people.values()].filter((p) => p.tmPlayerId || p.tmManagerId || p.altProfiles.some((a) => !a.source.startsWith("Wiki")));
 }
 
 /** Transfermarkt profile URL → Wikidata QID (player P2446 or staff P2447), or null. */

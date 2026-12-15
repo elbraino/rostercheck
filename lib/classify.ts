@@ -178,6 +178,7 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       transfermarktUrl: tm1,
       transfermarktUrl2: tm2,
       transfermarktId: p.tmPlayerId ?? p.tmManagerId,
+      altProfile: tm1 ? null : p.altProfiles[0] ?? null,
       wikidataId: p.wikidataId,
       apiFootballId: af?.id ?? null,
       birthDate: p.birthDate,
@@ -201,7 +202,7 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       statusCheckedAt: nowIso,
       candidates: scored.slice(0, 5).map((x): Candidate => {
         const st = statusOf(x.p, now);
-        return { name: displayName(x.p, c.name), birthDate: x.p.birthDate, nationality: x.p.nationality, club: st.club ?? x.p.spells[0]?.team ?? null, transfermarktUrl: tmLinks(x.p, role !== "player")[0], wikidataId: x.p.wikidataId, score: round(x.score) };
+        return { name: displayName(x.p, c.name), birthDate: x.p.birthDate, nationality: x.p.nationality, club: st.club ?? x.p.spells[0]?.team ?? null, transfermarktUrl: tmLinks(x.p, role !== "player")[0], altProfile: x.p.altProfiles[0] ?? null, wikidataId: x.p.wikidataId, score: round(x.score) };
       }),
       note: "Plusieurs personnes portent ce nom : choisissez la bonne (année de naissance ou club).",
     };

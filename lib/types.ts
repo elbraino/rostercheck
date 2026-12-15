@@ -34,6 +34,7 @@ export type Candidate = {
   nationality?: string | null;
   club?: string | null;
   transfermarktUrl?: string | null;
+  altProfile?: { source: string; url: string } | null;
   wikidataId?: string | null;
   apiFootballId?: number | null;
   score: number;
@@ -51,6 +52,8 @@ export type ContactResult = {
   transfermarktUrl?: string | null;
   transfermarktUrl2?: string | null;
   transfermarktId?: string | null;
+  /** Best other profile when there is no Transfermarkt page (FBref, Soccerway, WorldFootball, Wikipedia). */
+  altProfile?: { source: string; url: string } | null;
   wikidataId?: string | null;
   apiFootballId?: number | null;
   birthDate?: string | null;

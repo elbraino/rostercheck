@@ -203,7 +203,7 @@ export default function AdminAgent({ id }: { id: string }) {
           {info && !busy && <div className="ok">{info}</div>}
           {err && <div className="err">{err}</div>}
           <div style={{ marginTop: 12 }}>
-            <ContactBrowser rows={rows} admin exportName={`${d.agent.name.replace(/[^\p{L}\d]+/gu, "-")}-${new Date().toISOString().slice(0, 10)}.csv`} />
+            <ContactBrowser rows={rows} admin />
           </div>
         </section>
       </main>

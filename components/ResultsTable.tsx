@@ -43,7 +43,7 @@ function rank(r: TableRow) {
 }
 
 /** Tiles + search + filters + paged table. Used by the agent portal and the back office. */
-export function ContactBrowser({ rows, admin = false, exportName }: { rows: TableRow[]; admin?: boolean; exportName: string }) {
+export function ContactBrowser({ rows, admin = false }: { rows: TableRow[]; admin?: boolean }) {
   const [cat, setCat] = useState<Category | "all">("all");
   const [role, setRole] = useState<ContactRole | "">("");
   const [q, setQ] = useState("");
@@ -82,7 +82,6 @@ export function ContactBrowser({ rows, admin = false, exportName }: { rows: Tabl
           </select>
         )}
         <span className="count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</span>
-        <button className="btn ghost" onClick={() => exportCsv(filtered, exportName)}>Exporter CSV</button>
       </div>
       <ResultsTable rows={shown} admin={admin} />
       {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus ({filtered.length - limit} restants)</button>}
@@ -189,30 +188,4 @@ export function ResultsTable({ rows, admin = false }: { rows: TableRow[]; admin?
       </table>
     </div>
   );
-}
-
-function csvEscape(v: unknown): string {
-  const s = v === null || v === undefined ? "" : String(v);
-  return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
-
-export function exportCsv(rows: TableRow[], filename: string) {
-  const header = ["Contact", "Téléphone(s)", "E-mail(s)", "Libellé carnet", "Rôle", "Catégorie", "Profil", "Statut actuel", "Club / équipe", "Depuis", "Identifié comme", "Âge", "Nationalité", "Poste", "Fiche Transfermarkt", "Autre fiche", "Confiance", "Mis à jour"];
-  const lines = rows
-    .filter((r) => r.state === "open" && r.result)
-    .map((r) => {
-      const x = r.result!;
-      return [
-        r.name, (r.phones ?? []).join(" | "), (r.emails ?? []).join(" | "), r.label, r.role ? ROLE_LABEL[r.role] : "", CATEGORY_LABEL[x.category], x.profile ? PROFILE_LABEL[x.profile] : "", x.statusText, x.currentClub, x.since,
-        x.matchedName, x.age, x.nationality, x.position,
-        x.transfermarktUrl ?? (x.candidates ?? []).map((c) => c.transfermarktUrl).filter(Boolean).join(" | "), x.transfermarktUrl2, x.confidenceLabel,
-        new Date(x.statusCheckedAt).toLocaleDateString("fr-FR"),
-      ].map(csvEscape).join(";");
-    });
-  const blob = new Blob(["﻿" + [header.join(";"), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }

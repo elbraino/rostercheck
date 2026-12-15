@@ -93,7 +93,7 @@ export default function AgentPortal({ token }: { token: string }) {
             <p className="sub">Votre carnet est en cours de préparation. Revenez un peu plus tard.</p>
           ) : (
             <>
-              <ContactBrowser rows={rows} exportName={`rostercheck-${new Date().toISOString().slice(0, 10)}.csv`} />
+              <ContactBrowser rows={rows} />
             </>
           )}
         </section>

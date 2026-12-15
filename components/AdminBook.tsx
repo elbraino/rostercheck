@@ -7,7 +7,7 @@ import { api } from "./adminApi";
 import { AdminTopbar } from "./AdminHome";
 import { ContactBrowser, type TableRow } from "./ResultsTable";
 
-type Contact = { representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
+type Contact = { verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null; representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type _Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = { contacts: Contact[] };
 
@@ -119,6 +119,7 @@ export default function AdminBook() {
     result: c.result,
     enrichment: c.enrichment,
     representation: c.representation,
+    verified: c.verified,
     team: c.private,
     state: c.result ? "open" : c.lastError ? "error" : "pending",
     onPick: c.result?.category === "ambiguous" ? (cand) => void patchContact(c.id, cand.wikidataId ? { pinWikidataId: cand.wikidataId } : { pinApiFootballId: cand.apiFootballId }) : undefined,
@@ -219,7 +220,7 @@ export default function AdminBook() {
           {info && !busy && <div className="ok">{info}</div>}
           {err && <div className="err">{err}</div>}
           <div style={{ marginTop: 12 }}>
-            <ContactBrowser rows={rows} admin bulk={(ids, clear) => (
+            <ContactBrowser rows={rows} admin onVerify={async (cid, isOk) => { await api(`/api/admin/contacts/${cid}/verify`, { method: "POST", json: { ok: isOk } }); await load(); }} bulk={(ids, clear) => (
               <>
                 <button className="btn ghost" disabled={!ids.length} onClick={() => void bulkAct(ids, "private", clear)}>🔒 Réserver à l'équipe</button>
                 <button className="btn ghost" disabled={!ids.length} onClick={() => void bulkAct(ids, "public", clear)}>Ouvrir à tous</button>

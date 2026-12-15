@@ -52,7 +52,7 @@ export default function AgentPortal({ token }: { token: string }) {
   }, [code, token, load]);
 
   const rows: TableRow[] = useMemo(
-    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: c.phones, emails: c.emails, result: c.result, enrichment: c.enrichment, representation: c.representation, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
+    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: c.phones, emails: c.emails, result: c.result, enrichment: c.enrichment, representation: c.representation, verified: c.verified, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
     [view],
   );
   const lockedCount = rows.filter((r) => r.state === "locked").length;
@@ -94,7 +94,12 @@ export default function AgentPortal({ token }: { token: string }) {
             <p className="sub">Votre carnet est en cours de préparation. Revenez un peu plus tard.</p>
           ) : (
             <>
-              <ContactBrowser rows={rows} onTrack={(kind, contactId, detail) => {
+              <ContactBrowser rows={rows} onVerify={async (contactId, isOk) => {
+                const res = await fetch(`/api/agent/${encodeURIComponent(token)}/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, ok: isOk }) });
+                if (!res.ok) throw new Error("verify failed");
+                const d = await res.json();
+                if (d.applied) await load();
+              }} onTrack={(kind, contactId, detail) => {
                 const body = JSON.stringify({ kind, contactId, detail });
                 const url = `/api/agent/${encodeURIComponent(token)}/event`;
                 if (!navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) void fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body, keepalive: true });

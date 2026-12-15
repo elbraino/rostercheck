@@ -1,5 +1,6 @@
 "use client";
 
+import { verifyLevel } from "@/lib/verifyLevel";
 import { useMemo, useState } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Category, ContactResult, ContactRole, Profile } from "@/lib/types";
@@ -14,9 +15,10 @@ export const PROFILE_LABEL: Record<Profile, string> = {
 };
 
 /** Quick filters an agent actually uses: who is this person today. */
-type Filter = "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none" | "team" | "pending";
+type Filter = "verified" | "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none" | "team" | "pending";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Tous" },
+  { key: "verified", label: "✓ Vérifiés" },
   { key: "player", label: "Joueurs" },
   { key: "coach", label: "Entraîneurs" },
   { key: "official", label: "Dirigeants" },
@@ -39,6 +41,7 @@ export type TableRow = {
   result?: ContactResult | null;
   enrichment?: import("@/lib/types").Enrichment | null;
   representation?: import("@/lib/types").Representation | null;
+  verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -57,6 +60,7 @@ function matches(r: TableRow, f: Filter): boolean {
     case "agents": return r.role === "agent";
     case "verify": return needsCheck(r);
     case "team": return Boolean(r.team);
+    case "verified": return r.state === "open" && verifyLevel(r.result, r.verified) !== "none";
     case "pending": return r.state === "pending" || r.state === "error";
     case "none": return r.state === "open" && (r.result?.category === "not_found" || r.result?.category === "player_no_tm");
     default: return hasTm(r) && r.result?.profile === f;
@@ -79,6 +83,7 @@ function initials(name: string) {
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
 export type TrackFn = (kind: "call" | "whatsapp" | "email" | "transfermarkt", contactId: string, detail?: string) => void;
+export type VerifyFn = (contactId: string, ok: boolean) => Promise<void>;
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
 export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note" | "agent"; value: string }>) => Promise<void>;
 
@@ -104,7 +109,7 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 }
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
+export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -142,7 +147,7 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
         </div>
       ) : <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>}
       {shown.length ? <ul className="cards">{shown.map((r) => (
-        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack}
+        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack} onVerify={onVerify}
           selected={bulk ? sel.has(r.id) : undefined}
           onSelect={bulk ? () => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; }) : undefined} />
       ))}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
@@ -226,7 +231,27 @@ function RepLine({ r, onSuggest }: { r: TableRow; onSuggest?: SuggestFn }) {
   );
 }
 
-function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; selected?: boolean; onSelect?: () => void }) {
+const LEVEL_TITLE = { team: "Confirmé par l'équipe", auto: "Club, nationalité ou date de naissance concordants" };
+
+function VerifyBar({ r, onVerify }: { r: TableRow; onVerify?: VerifyFn }) {
+  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+  const level = verifyLevel(r.result, r.verified);
+  if (!r.result?.wikidataId) return null;
+  if (level === "team") return <div className="vbar"><span className="vbadge ok" title={`${LEVEL_TITLE.team}${r.verified?.by ? ` (${r.verified.by}, ${new Date(r.verified.at).toLocaleDateString("fr-FR")})` : ""}`}>✓ Confirmé</span></div>;
+  return (
+    <div className="vbar">
+      {level === "auto" ? <span className="vbadge ok" title={LEVEL_TITLE.auto}>✓ Vérifié</span> : <span className="vbadge q" title="Correspondance sur le nom seulement">? À confirmer</span>}
+      {onVerify && (state === "sent" ? <span className="report done">Merci ✓</span> : (
+        <>
+          <button className="vbtn" disabled={state === "busy"} onClick={async () => { setState("busy"); try { await onVerify(r.id, true); setState("sent"); } catch { setState("idle"); } }}>C'est bien lui</button>
+          <button className="vbtn no" disabled={state === "busy"} onClick={async () => { if (!confirm(`Ce profil n'est pas ${r.name} ?`)) return; setState("busy"); try { await onVerify(r.id, false); setState("sent"); } catch { setState("idle"); } }}>Pas lui</button>
+        </>
+      ))}
+    </div>
+  );
+}
+
+function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; selected?: boolean; onSelect?: () => void }) {
   const pick = onSelect ? <input className="csel" type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={`Sélectionner ${r.name}`} /> : null;
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
@@ -278,6 +303,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelec
         {!profile && x.category === "not_found" && (
           <div className="cstatus muted-text">Pas de fiche identifiée</div>
         )}
+        {(x.category === "tm_profile" || x.category === "to_verify") && <VerifyBar r={r} onVerify={onVerify} />}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
 
         {x.category === "ambiguous" && x.candidates?.length ? (

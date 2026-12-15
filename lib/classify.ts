@@ -1,3 +1,4 @@
+import { phoneCountries, sameCountry } from "./phoneCountry";
 import { apiFootballEnabled, coachCurrent, fetchStatus, searchProfiles, type AfCandidate, type AfStatus } from "./apifootball";
 import { mapLimit } from "./http";
 import { cacheKey, coreTokens, nameSimilarity, normalizeName } from "./normalize";
@@ -104,7 +105,7 @@ export function variants(c: ContactInput): string[] {
 }
 
 export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactResult> {
-  const key = [cacheKey(c.name, c.birthYear), c.club ? normalizeName(c.club) : "", c.label ? normText(c.label) : "", c.pinWikidataId ?? "", c.pinApiFootballId ?? ""].join("|");
+  const key = [cacheKey(c.name, c.birthYear), c.club ? normalizeName(c.club) : "", c.label ? normText(c.label) : "", c.pinWikidataId ?? "", c.pinApiFootballId ?? "", (c.excludeQids ?? []).join(","), phoneCountries(c.phones).join(",")].join("|");
   const cached = await deps.cacheGet(key);
   if (cached) return { ...cached, ref: c.ref, name: c.name };
 
@@ -118,18 +119,20 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
   const qids = vs.length ? await deps.search(vs) : [];
   let people = qids.length ? await deps.people(qids.slice(0, 40)) : [];
   if (c.pinWikidataId) people = people.filter((p) => p.wikidataId === c.pinWikidataId);
+  if (c.excludeQids?.length) people = people.filter((p) => !c.excludeQids!.includes(p.wikidataId));
+  const phoneNat = phoneCountries(c.phones);
 
-  type Scored = { p: WikidataPerson; score: number; teams: string[]; nat: boolean };
+  type Scored = { p: WikidataPerson; score: number; teams: string[]; nat: boolean; phone: boolean };
   const scored: Scored[] = [];
   for (const p of people) {
     const score = c.pinWikidataId ? 0.99 : Math.max(0, ...names.flatMap((n) => p.names.map((pn) => nameSimilarity(n, pn))));
     if (score < MATCH_THRESHOLD) continue;
-    let s: Scored = { p, score, teams: teamHits(p, hint), nat: false };
+    let s: Scored = { p, score, teams: teamHits(p, hint), nat: false, phone: sameCountry(p.nationality, phoneNat) };
     if (p.nationality) s.nat = new RegExp(`(?<![a-z])${normText(p.nationality)}(?![a-z])`).test(hint);
     if (c.birthYear && p.birthDate && Number(p.birthDate.slice(0, 4)) !== c.birthYear) continue;
     scored.push(s);
   }
-  scored.sort((a, b) => Number(b.teams.length > 0) - Number(a.teams.length > 0) || b.score - a.score || Number(b.nat) - Number(a.nat));
+  scored.sort((a, b) => Number(b.teams.length > 0) - Number(a.teams.length > 0) || b.score - a.score || Number(b.nat) - Number(a.nat) || Number(b.phone) - Number(a.phone));
 
   let pick: Scored | null = null;
   if (scored.length === 1) pick = scored[0];
@@ -137,6 +140,11 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
     const withTeam = scored.filter((x) => x.teams.length);
     if (withTeam.length === 1) pick = withTeam[0];
     else if (scored[0].score >= 0.97 && scored[1].score < 0.9) pick = scored[0];
+    else {
+      // Tie-breaker: exactly one namesake from the country of the contact's phone number.
+      const byPhone = scored.filter((x) => x.phone && x.score >= 0.95);
+      if (byPhone.length === 1) pick = byPhone[0];
+    }
   }
 
   let result: Omit<ContactResult, "ref" | "name">;

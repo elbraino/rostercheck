@@ -13,6 +13,8 @@ export type ContactInput = {
   /** Set by the back office to resolve homonyms */
   pinWikidataId?: string | null;
   pinApiFootballId?: number | null;
+  /** Wikidata people the team said are NOT this contact */
+  excludeQids?: string[];
 };
 
 export type Category =
@@ -89,6 +91,7 @@ export type AgentContactView = {
   result?: ContactResult | null;
   enrichment?: Enrichment | null;
   representation?: Representation | null;
+  verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
 };
 
 /** Who represents a player, from public sources (Transfermarkt, agency site). Business contacts only. */

@@ -57,6 +57,9 @@ ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS trusted boolean NOT NULL DEFAULT 
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_check jsonb;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS excluded_qids text[] NOT NULL DEFAULT '{}';
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS verified jsonb;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS cleanup_ok boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS private boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS emails text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);
@@ -105,7 +108,7 @@ CREATE TABLE IF NOT EXISTS rc_suggestions (
   resolved_at timestamptz
 );
 ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
-ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent'));
+ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent','verify'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
 
 CREATE TABLE IF NOT EXISTS rc_events (

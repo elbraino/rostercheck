@@ -48,9 +48,10 @@ function Login({ onDone }: { onDone: () => void }) {
 
 type Report = { contactId: string; phone: string; name: string; label: string | null; reports: number; lastAt: string; by: string[] | null; note: string | null };
 
-type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note" | "agent"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
-const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info", agent: "Représentant" };
+type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note" | "agent" | "verify"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
+const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info", agent: "Représentant", verify: "Identité" };
 function showValue(s: { kind: string; value: string }): string {
+  if (s.kind === "verify") { try { return JSON.parse(s.value).ok ? "C'est bien lui ✓" : "Pas lui ✗ (chercher un autre homonyme)"; } catch { return s.value; } }
   if (s.kind !== "agent") return s.value;
   try { const r = JSON.parse(s.value); return [r.agent, r.agency, r.officePhone, r.businessEmail, r.asOf ? `(${r.asOf})` : null].filter(Boolean).join(" · "); } catch { return s.value; }
 }
@@ -98,7 +99,7 @@ function Suggestions() {
       <h2>Propositions de correction ({list.length})</h2>
       <div className="row" style={{ marginBottom: 10 }}>
         <div className="chips" style={{ margin: 0 }}>
-          {(["all", "name", "club", "agent", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
+          {(["all", "verify", "name", "club", "agent", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
           {(["all", "ia", "agent"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => setSrc(k)}>{k === "all" ? "Toutes sources" : k === "ia" ? "IA" : "Agents"}</button>)}
         </div>
       </div>

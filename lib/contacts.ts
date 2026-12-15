@@ -2,6 +2,9 @@ import { dbCache } from "./cache";
 import { classifyMany, defaultDeps, noCache } from "./classify";
 import { applyClubCheck } from "./clubcheck";
 import { q } from "./db";
+
+/** Human confirmation of the match: who said it is (or is not) the right person, and when. */
+export type Verified = { ok: boolean; by: string | null; byId: string | null; qid: string | null; at: string };
 import type { ContactInput, ContactResult, ContactRole } from "./types";
 
 export type ContactRow = {
@@ -19,6 +22,8 @@ export type ContactRow = {
   enrichment: import("./types").Enrichment | null;
   representation: import("./types").Representation | null;
   club_check: import("./clubcheck").ClubCheck | null;
+  excluded_qids: string[] | null;
+  verified: Verified | null;
   pin_wikidata: string | null;
   pin_af: number | null;
   result: ContactResult | null;
@@ -29,7 +34,7 @@ export type ContactRow = {
 };
 
 export function toInput(r: ContactRow): ContactInput {
-  return { ref: r.id, name: r.name, birthYear: r.birth_year, club: r.club, nationality: r.nationality, label: r.label, role: r.role, pinWikidataId: r.pin_wikidata, pinApiFootballId: r.pin_af };
+  return { ref: r.id, name: r.name, birthYear: r.birth_year, club: r.club, nationality: r.nationality, label: r.label, role: r.role, pinWikidataId: r.pin_wikidata, pinApiFootballId: r.pin_af, excludeQids: r.excluded_qids ?? [], phones: r.phones };
 }
 
 /** Classify (or refresh) the given contacts and persist results. */

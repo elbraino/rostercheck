@@ -1,11 +1,17 @@
 import { classifyAndStore, type ContactRow } from "./contacts";
 import { q } from "./db";
+import { applyVerification } from "./verify";
 
 /** approve: apply a name/club proposal and re-classify; reject: close it. Returns false if already settled. */
 export async function resolveSuggestion(sid: string, action: "approve" | "reject", override?: string): Promise<boolean> {
   const [s] = await q<{ contact_id: string; kind: string; value: string }>("SELECT contact_id, kind, value FROM rc_suggestions WHERE id = $1 AND status = 'open'", [sid]);
   if (!s) return false;
-  if (action === "approve" && s.kind === "agent") {
+  if (action === "approve" && s.kind === "verify") {
+    const v = JSON.parse(s.value) as { ok: boolean; qid: string | null; by: string | null; byId: string | null };
+    const [cur] = await q<{ qid: string | null }>("SELECT result->>'wikidataId' AS qid FROM rc_contacts WHERE id = $1", [s.contact_id]);
+    // Only meaningful if the contact still points at the profile that was judged.
+    if (cur && cur.qid === v.qid) await applyVerification(s.contact_id, v.ok, { id: v.byId, name: v.by });
+  } else if (action === "approve" && s.kind === "agent") {
     const raw = (override?.trim() ? override : s.value).trim();
     let rep: Record<string, unknown>;
     try { rep = JSON.parse(raw); if (typeof rep !== "object" || !rep) throw 0; }

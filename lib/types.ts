@@ -84,6 +84,19 @@ export type AgentContactView = {
   emails?: string[];
   locked: boolean;
   result?: ContactResult | null;
+  enrichment?: Enrichment | null;
+};
+
+/** Web-search (AI) identity check saved by the admin: shown alongside, never replaces, the sourced status. */
+export type Enrichment = {
+  matchedName: string | null;
+  role: string | null;
+  currentClub: string | null;
+  transfermarktUrl: string | null;
+  confidence: string;
+  notes: string | null;
+  sources: string[];
+  checkedAt: string;
 };
 
 export type AgentView = {

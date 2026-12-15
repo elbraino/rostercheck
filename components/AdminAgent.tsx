@@ -7,7 +7,7 @@ import { api } from "./adminApi";
 import { AdminTopbar, planBadge } from "./AdminHome";
 import { ContactBrowser, type TableRow } from "./ResultsTable";
 
-type Contact = { private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
+type Contact = { enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = { agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; lastViewAt: string | null }; plan: AgentPlan; contacts: Contact[]; codes: Code[] };
 
@@ -103,8 +103,9 @@ export default function AdminAgent({ id }: { id: string }) {
         p.notes ? `\n${p.notes}` : null,
         p.sources.length ? `\nSources : ${p.sources.join(" · ")}` : null,
       ].filter(Boolean).join("\n");
-      if (!qid && !p.currentClub && !p.birthYear) { alert(lines); return; }
+      if (!qid && !p.currentClub && !p.birthYear && !p.transfermarktUrl) { alert(lines); return; }
       if (!confirm(`${lines}\n\nAppliquer ${qid ? "cette fiche" : "ces indices (club, année)"} au contact ?`)) return;
+      await api(`/api/admin/contacts/${cid}`, { method: "PATCH", json: { enrichment: p } });
       await patchContact(cid, qid ? { pinWikidataId: qid } : { club: p.currentClub, birthYear: p.birthYear });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Erreur");
@@ -120,6 +121,7 @@ export default function AdminAgent({ id }: { id: string }) {
     phones: c.phones,
     emails: c.emails,
     result: c.result,
+    enrichment: c.enrichment,
     state: c.result ? "open" : c.lastError ? "error" : "pending",
     onPick: c.result?.category === "ambiguous" ? (cand) => void patchContact(c.id, cand.wikidataId ? { pinWikidataId: cand.wikidataId } : { pinApiFootballId: cand.apiFootballId }) : undefined,
     actions: (

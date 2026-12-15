@@ -35,6 +35,7 @@ export type TableRow = {
   phones?: string[];
   emails?: string[];
   result?: ContactResult | null;
+  enrichment?: import("@/lib/types").Enrichment | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -139,6 +140,24 @@ function Reach({ r, onReport }: { r: TableRow; onReport?: ReportFn }) {
   );
 }
 
+const ROLE_FR: Record<string, string> = { player: "Joueur", coach: "Entraîneur", director: "Directeur sportif", scout: "Scout", agent: "Agent", staff: "Staff", other: "" };
+
+/** Web-search (AI) check: current role/club as found online, dated, with its own Transfermarkt link if any. */
+function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
+  const e = r.enrichment;
+  if (!e || (!e.currentClub && !e.transfermarktUrl)) return null;
+  const role = e.role ? ROLE_FR[e.role] ?? "" : "";
+  const who = e.matchedName && fold(e.matchedName) !== fold(r.name) ? `${e.matchedName} · ` : "";
+  return (
+    <div className="webcheck">
+      <span className="tag">Web</span>
+      <span>{who}{[role, e.currentClub].filter(Boolean).join(" – ")}</span>
+      {!hasTm && e.transfermarktUrl && <a href={e.transfermarktUrl} target="_blank" rel="noopener noreferrer">Transfermarkt ↗</a>}
+      <span className="muted-text"> · {new Date(e.checkedAt).toLocaleDateString("fr-FR")}</span>
+    </div>
+  );
+}
+
 function ContactCard({ r, admin, onReport }: { r: TableRow; admin: boolean; onReport?: ReportFn }) {
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
@@ -201,6 +220,7 @@ function ContactCard({ r, admin, onReport }: { r: TableRow; admin: boolean; onRe
         ) : null}
 
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
+        <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <Reach r={r} onReport={onReport} />
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
         {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}

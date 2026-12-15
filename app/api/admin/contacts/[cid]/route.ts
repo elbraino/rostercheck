@@ -16,7 +16,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (denied) return denied;
   const { cid } = await params;
   if (!isUuid(cid)) return jsonError("Introuvable.", 404);
-  const b = await readJson<{ name?: string; birthYear?: number | null; club?: string | null; pinWikidataId?: string | null; pinApiFootballId?: number | null; phones?: string[]; emails?: string[] }>(req);
+  const b = await readJson<{ name?: string; birthYear?: number | null; club?: string | null; pinWikidataId?: string | null; pinApiFootballId?: number | null; phones?: string[]; emails?: string[]; enrichment?: Record<string, unknown> | null }>(req);
   if (!b) return jsonError("Requête invalide.", 400);
   const sets: string[] = [];
   const vals: unknown[] = [cid];
@@ -32,6 +32,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   const identityChanged = sets.length > 0;
   if (Array.isArray(b.phones)) add("phones", cleanPhones(b.phones));
   if (Array.isArray(b.emails)) add("emails", cleanEmails(b.emails));
+  if (b.enrichment !== undefined) add("enrichment", b.enrichment ? JSON.stringify({ ...b.enrichment, checkedAt: new Date().toISOString() }) : null);
   if (!sets.length) return jsonError("Rien à modifier.", 400);
   const [row] = await q<ContactRow>(`UPDATE rc_contacts SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, vals);
   if (!row) return jsonError("Introuvable.", 404);

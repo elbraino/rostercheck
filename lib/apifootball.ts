@@ -21,6 +21,10 @@ export type AfCandidate = AfProfile & { score: number };
 
 export type AfStatus = {
   currentClub: string | null;
+  /** Contract ended / released: no club since this date. */
+  freeAgentSince?: string | null;
+  /** Latest injury report (last 30 days). */
+  injury?: { reason: string | null; date: string } | null;
   lastSeason: number | null;
   lastTransfer: { date: string; from: string | null; to: string | null; type: string | null } | null;
   injured: boolean | null;
@@ -98,7 +102,7 @@ const YOUTH_OR_NATIONAL = /\b(u-?\d{2}|under[- ]?\d{2}|olympic)\b/i;
 export function deriveStatus(
   teams: Array<{ season: number; team: { name: string } }>,
   transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }>,
-  profile: Pick<AfProfile, "nationality" | "injured" | "birth">,
+  profile: Pick<AfProfile, "nationality" | "injured" | "birth"> & Partial<Pick<AfProfile, "name" | "firstname" | "lastname">>,
 ): AfStatus {
   const national = new Set([profile.nationality, profile.birth?.country].filter(Boolean).map((s) => s!.toLowerCase()));
   const clubSeasons = teams.filter((t) => t.team?.name && !national.has(t.team.name.toLowerCase()) && !YOUTH_OR_NATIONAL.test(t.team.name));
@@ -114,8 +118,15 @@ export function deriveStatus(
     const transferSeason = currentSeason(new Date(latestTransfer.date + "T00:00:00Z"));
     if (lastSeason === null || transferSeason >= lastSeason) currentClub = latestTransfer.teams.in.name;
   }
+  // API-Football records a release as a "Free agent" move whose destination is the player himself.
+  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const own = new Set([profile.name, profile.firstname, profile.lastname].filter(Boolean).flatMap((x) => fold(x!).split(/[^a-z]+/)).filter((t) => t.length >= 3));
+  const inName = latestTransfer?.teams.in?.name ? fold(latestTransfer.teams.in.name).split(/[^a-z]+/) : [];
+  const released = Boolean(latestTransfer && /free agent|released|libre/i.test(latestTransfer.type ?? "") && (!latestTransfer.teams.in?.name || inName.some((t) => own.has(t))));
+  if (released) currentClub = null;
   return {
     currentClub,
+    freeAgentSince: released ? latestTransfer!.date : null,
     lastSeason,
     lastTransfer: latestTransfer
       ? { date: latestTransfer.date, from: latestTransfer.teams.out?.name ?? null, to: latestTransfer.teams.in?.name ?? null, type: latestTransfer.type ?? null }
@@ -124,7 +135,18 @@ export function deriveStatus(
   };
 }
 
+type InjuryRow = { player?: { type?: string | null; reason?: string | null }; fixture?: { date?: string | null } };
+
+async function latestInjury(id: number): Promise<AfStatus["injury"]> {
+  if (process.env.AF_INJURIES === "0") return null;
+  const rows = await call<InjuryRow[]>("injuries", { player: id, season: currentSeason() });
+  const last = rows.filter((r) => r.fixture?.date).sort((a, b) => b.fixture!.date!.localeCompare(a.fixture!.date!))[0];
+  if (!last || Date.now() - new Date(last.fixture!.date!).getTime() > 30 * 86400_000) return null;
+  return { reason: last.player?.reason ?? last.player?.type ?? null, date: last.fixture!.date!.slice(0, 10) };
+}
+
 export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
+  const injuryP = latestInjury(profile.id).catch(() => null);
   const [teamsResp, transfersResp] = await Promise.all([
     call<unknown[]>("players/teams", { player: profile.id }),
     call<Array<{ transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }> }>>("transfers", { player: profile.id }),
@@ -141,7 +163,9 @@ export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
     else if (team && typeof row.season === "number") teams.push({ season: row.season, team });
   }
   const transfers = transfersResp.flatMap((r) => r.transfers ?? []);
-  return deriveStatus(teams, transfers, profile);
+  const st = deriveStatus(teams, transfers, profile);
+  const injury = st.freeAgentSince ? null : await injuryP;
+  return { ...st, injury, injured: injury ? true : st.injured };
 }
 
 /** Current club of a coach (open career spell), matched on exact birth date. */

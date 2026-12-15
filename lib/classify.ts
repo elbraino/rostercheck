@@ -167,11 +167,11 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
         if (coachNow) sources.push("api-football");
       } catch { /* best effort */ }
     }
-    const club = afStatus?.currentClub ?? coachNow?.team ?? st.club;
+    const club = afStatus?.freeAgentSince ? null : afStatus?.currentClub ?? coachNow?.team ?? st.club;
     result = {
       category: conflict || confidenceLabel.startsWith("Faible") ? "to_verify" : "tm_profile",
       profile: st.profile,
-      statusText: afStatus?.currentClub ? `Joueur – ${afStatus.currentClub}${afStatus.injured ? " (blessé)" : ""}` : coachNow ? `Entraîneur – ${coachNow.team}` : st.text,
+      statusText: afStatus?.freeAgentSince ? `Libre, sans club depuis ${new Date(afStatus.freeAgentSince + "T00:00:00Z").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}` : afStatus?.currentClub ? `Joueur – ${afStatus.currentClub}${afStatus.injury ? ` (blessé${afStatus.injury.reason ? ` : ${afStatus.injury.reason}` : ""})` : ""}` : coachNow ? `Entraîneur – ${coachNow.team}` : st.text,
       matchedName: displayName(p, c.name),
       confidence: round(pick.score),
       confidenceLabel,

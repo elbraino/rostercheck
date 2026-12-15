@@ -78,6 +78,15 @@ export function statusOf(p: WikidataPerson, now: Date): { text: string; club: st
   return { text: p.description ? `Statut non renseigné (Wikidata : ${p.description})` : "Statut non renseigné", club: null, since: null, profile: "unknown" };
 }
 
+const clubToks = (s: string) => normText(s).split(" ").filter((t) => t.length > 2 && !CLUBWORDS.has(t) && !GENERIC.has(t));
+/** "Paris Saint Germain" ≈ "Paris Saint-Germain FC", "Atalanta" ≈ "Atalanta BC". */
+export function sameClub(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const x = clubToks(a), y = new Set(clubToks(b));
+  return x.length > 0 && x.filter((t) => y.has(t)).length >= Math.min(x.length, y.size, 2);
+}
+const spellFor = (p: WikidataPerson, club: string) => p.spells.filter((x) => (x.country || x.league) && sameClub(club, x.team)).sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""))[0];
+
 /** Goalkeeper / defender / midfielder / forward, from Wikidata positions or API-Football. */
 export function positionGroup(positions: string[], af?: string | null): "GK" | "DF" | "MF" | "FW" | null {
   const t = [af ?? "", ...positions].join(" ").toLowerCase();
@@ -204,8 +213,8 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       nationality: p.nationality,
       position: p.positions.slice(0, 2).join(", ") || null,
       positionGroup: positionGroup(p.positions, af?.position ?? null),
-      clubCountry: afStatus?.currentClub && afStatus.currentClub !== st.club ? p.spells.find((x) => x.team === afStatus!.currentClub)?.country ?? null : st.country ?? null,
-      league: afStatus?.currentClub && afStatus.currentClub !== st.club ? p.spells.find((x) => x.team === afStatus!.currentClub)?.league ?? null : st.league ?? null,
+      clubCountry: (afStatus?.currentClub ? spellFor(p, afStatus.currentClub)?.country : null) ?? (afStatus?.currentClub && !sameClub(afStatus.currentClub, st.club) ? null : st.country ?? null),
+      league: (afStatus?.currentClub ? spellFor(p, afStatus.currentClub)?.league : null) ?? (afStatus?.currentClub && !sameClub(afStatus.currentClub, st.club) ? null : st.league ?? null),
       currentClub: club,
       since: afStatus ? null : coachNow ? coachNow.since : st.since,
       lastTransfer: afStatus?.lastTransfer ?? null,

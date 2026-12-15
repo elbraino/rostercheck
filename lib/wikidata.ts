@@ -118,7 +118,7 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
       UNION { ?item p:P39 ?st . ?st pq:P642|pq:P2389 ?team . BIND("position" AS ?kind) }
       OPTIONAL { ?st pq:P580 ?start } OPTIONAL { ?st pq:P582 ?end }
       BIND(EXISTS { ?team wdt:P31 ?t . VALUES ?t { ${NATIONAL} } } AS ?nat)
-      OPTIONAL { FILTER(!BOUND(?end)) ?team wdt:P17 ?ctry } OPTIONAL { FILTER(!BOUND(?end)) ?team wdt:P118 ?league }
+      OPTIONAL { ?team wdt:P17 ?ctry } OPTIONAL { ?team wdt:P118 ?league }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es,it,pt,tr". ?team rdfs:label ?teamLabel. ?ctry rdfs:label ?ctryLabel. ?league rdfs:label ?leagueLabel. } }`),
   ]);
   const people = new Map<string, WikidataPerson>();

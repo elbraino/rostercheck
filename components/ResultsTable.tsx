@@ -278,7 +278,6 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelec
         )}
         {!profile && x.category === "not_found" && (
           <div className="cstatus muted-text">Pas de fiche identifiée · <a href={`https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(r.name)}`} target="_blank" rel="noopener noreferrer">Transfermarkt ↗</a>
-            {" · "}<a href={`https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([r.name, r.enrichment?.currentClub ?? ""].join(" ").trim())}`} target="_blank" rel="noopener noreferrer">LinkedIn ↗</a>
           </div>
         )}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}

@@ -67,7 +67,11 @@ export async function enrichContact(c: ContactRow): Promise<EnrichProposal> {
     });
     const d = await res.json().catch(() => null);
     if (!res.ok) throw new Error(`IA : ${d?.error?.message ?? res.status}`);
-    const j = extractJson(d?.choices?.[0]?.message?.content ?? "") as Record<string, unknown>;
+    const msg = d?.choices?.[0]?.message ?? {};
+    const text: string = (typeof msg.content === "string" && msg.content.trim() ? msg.content : msg.reasoning_content ?? msg.reasoning ?? "") as string;
+    let j: Record<string, unknown>;
+    try { j = extractJson(text) as Record<string, unknown>; }
+    catch { throw new Error(`Réponse IA illisible : ${JSON.stringify(text || d).slice(0, 400)}`); }
     const tm = str(j.transfermarktUrl, 300);
     const roles = ["player", "coach", "director", "scout", "agent", "staff", "other"] as const;
     const by = Number(j.birthYear);

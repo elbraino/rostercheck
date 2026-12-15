@@ -37,7 +37,7 @@ const qidOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** Commons file URL (Special:FilePath/…) → 128 px thumbnail served by Wikimedia. */
 /** Senior men's league only (clubs often list their women's, youth or reserve leagues too). */
-const menLeague = (v?: string) => (v && !/^Q\d+$/.test(v) && !/women|féminin|feminin|frauen|femenin|femminile|kvinn|youth|jeunes|u-?\d\d|under-\d\d|reserve|réserve|amateur/i.test(v) ? v : null);
+const menLeague = (v?: string) => (v && !/^Q\d+$/.test(v) && !/women|féminin|feminin|frauen|femenin|femminile|kvinn|youth|jeunes|u-?\d\d|under-\d\d|reserve|réserve|amateur/i.test(v) ? (/championnat d'italie/i.test(v) ? "Serie A" : v) : null);
 
 export const commonsThumb = (url: string) => url.replace(/^http:/, "https:") + (url.includes("?") ? "&" : "?") + "width=128";
 

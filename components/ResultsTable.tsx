@@ -332,14 +332,14 @@ function Fresh({ x }: { x: ContactResult }) {
   return <span className={`fresh${days > 45 ? " old" : ""}`} title={`Statut vérifié le ${at.toLocaleDateString("fr-FR")} (${SRC[src]})`}> · {days > 45 ? "à rafraîchir" : days === 0 ? "vérifié aujourd'hui" : `vérifié il y a ${days} j`} ({SRC[src]})</span>;
 }
 
-function VerifyBar({ r, onVerify }: { r: TableRow; onVerify?: VerifyFn }) {
+function VerifyBar({ r, onVerify, admin }: { r: TableRow; onVerify?: VerifyFn; admin: boolean }) {
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const level = verifyLevel(r.result, r.verified);
   if (!r.result?.wikidataId) return null;
   if (level === "team") return <div className="vbar"><span className="vbadge ok" title={`${LEVEL_TITLE.team}${r.verified?.by ? ` (${r.verified.by}, ${new Date(r.verified.at).toLocaleDateString("fr-FR")})` : ""}`}>✓ Identité confirmée</span></div>;
   return (
     <div className="vbar">
-      {level === "auto" ? <span className="vbadge ok" title={LEVEL_TITLE.auto}>✓ Identité vérifiée</span> : <span className="vbadge q" title="Correspondance sur le nom seulement">? Identité à confirmer</span>}
+      {level === "auto" ? <span className="vbadge ok" title={LEVEL_TITLE.auto}>✓ Identité vérifiée</span> : admin ? <span className="vbadge q" title="Correspondance sur le nom seulement">? Identité à confirmer</span> : null}
       {onVerify && (state === "sent" ? <span className="report done">Merci ✓</span> : (
         <>
           <button className="vbtn" disabled={state === "busy"} onClick={async () => { setState("busy"); try { await onVerify(r.id, true); setState("sent"); } catch { setState("idle"); } }}>C'est bien lui</button>
@@ -402,7 +402,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {!profile && x.category === "not_found" && (
           <div className="cstatus muted-text">Pas de fiche identifiée</div>
         )}
-        {(x.category === "tm_profile" || x.category === "to_verify") && <VerifyBar r={r} onVerify={onVerify} />}
+        {(x.category === "tm_profile" || x.category === "to_verify") && <VerifyBar r={r} onVerify={onVerify} admin={admin} />}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
 
         {x.category === "ambiguous" && x.candidates?.length ? (

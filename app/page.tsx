@@ -24,15 +24,15 @@ const fmt = (n: number) => n.toLocaleString("fr-FR");
 
 export default async function Page() {
   const s = await stats();
-  const contact = process.env.SALES_CONTACT ?? "rachid@nowisor.com";
-  const mail = `mailto:${contact}?subject=${encodeURIComponent("Demande d'accès Mercato.help")}`;
+  const wa = `https://wa.me/212638817905?text=${encodeURIComponent("Bonjour, je souhaite un accès à Mercato.help.")}`;
+  const mail = `mailto:rachidh74@gmail.com?subject=${encodeURIComponent("Demande d'accès Mercato.help")}`;
 
   return (
     <div className="lp">
       <header className="lp-top">
         <div className="lp-in lp-nav">
           <div className="brand"><span className="brand-mark" /> Mercato.help</div>
-          <a className="lp-btn sm" href={mail}>Demander un accès</a>
+          <a className="lp-btn sm" href={wa} target="_blank" rel="noopener">Demander un accès</a>
         </div>
       </header>
 
@@ -46,9 +46,10 @@ export default async function Page() {
               Le club actuel et le statut de chacun sont revérifiés chaque jour. Un clic pour appeler ou écrire sur WhatsApp.
             </p>
             <div className="lp-cta">
-              <a className="lp-btn" href={mail}>Demander un accès</a>
-              <span className="lp-note">5 contacts offerts pour essayer</span>
+              <a className="lp-btn" href={wa} target="_blank" rel="noopener">Demander un accès sur WhatsApp</a>
+              <a className="lp-alt" href={mail}>ou par e-mail</a>
             </div>
+            <p className="lp-note">5 contacts offerts pour essayer</p>
           </div>
 
           <div className="lp-demo" aria-hidden="true">
@@ -109,7 +110,10 @@ export default async function Page() {
           <li><b>Essayez.</b> 5 contacts sont ouverts tout de suite, le reste du carnet est visible mais verrouillé.</li>
           <li><b>Débloquez.</b> Un code ouvre un pack de contacts ou l'accès complet pour la durée choisie.</li>
         </ol>
-        <a className="lp-btn" href={mail}>Demander un accès</a>
+        <div className="lp-cta">
+          <a className="lp-btn" href={wa} target="_blank" rel="noopener">Demander un accès sur WhatsApp</a>
+          <a className="lp-alt dark" href={mail}>ou par e-mail</a>
+        </div>
       </section>
 
     </div>

@@ -262,3 +262,6 @@ select.field { width: auto; }
   .lp-stats { grid-template-columns: 1fr 1fr; }
   .lp-feats { grid-template-columns: 1fr; gap: 22px; padding-top: 44px; }
 }
+.lp-alt { color: #cfdcd5; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
+.lp-alt.dark { color: var(--ink); }
+.lp-hero .lp-note { margin: 12px 0 0; }

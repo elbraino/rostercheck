@@ -205,7 +205,7 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
         </div>
       )}
       <div className="chips" role="toolbar" aria-label="Filtres">
-        {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
+        {FILTERS.filter((f) => (f.key === "all" || counts[f.key] > 0) && (admin || (f.key !== "verified" && f.key !== "team" && f.key !== "pending"))).map((f) => (
           <button key={f.key} className="chip" aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setLimit(PAGE); }}>
             {f.label}<span className="chip-n">{counts[f.key]}</span>
           </button>
@@ -402,7 +402,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {!profile && x.category === "not_found" && (
           <div className="cstatus muted-text">Pas de fiche identifiée</div>
         )}
-        {(x.category === "tm_profile" || x.category === "to_verify") && <VerifyBar r={r} onVerify={onVerify} admin={admin} />}
+        {admin && (x.category === "tm_profile" || x.category === "to_verify") && <VerifyBar r={r} onVerify={onVerify} admin={admin} />}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
 
         {x.category === "ambiguous" && x.candidates?.length ? (

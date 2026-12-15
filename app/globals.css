@@ -247,8 +247,8 @@ select.field { width: auto; }
 .lp-how { padding-top: 48px; padding-bottom: 72px; }
 .lp-how h2 { font-size: 26px; letter-spacing: -0.02em; margin: 0 0 18px; }
 .lp-how ol { list-style: none; counter-reset: s; padding: 0; margin: 0 0 28px; display: grid; gap: 12px; max-width: 680px; }
-.lp-how li { counter-increment: s; display: flex; gap: 14px; align-items: baseline; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; color: var(--ink-2); }
-.lp-how li::before { content: counter(s); font-family: var(--mono); font-weight: 700; color: var(--pitch); }
+.lp-how li { counter-increment: s; display: block; padding-left: 44px; position: relative; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; color: var(--ink-2); }
+.lp-how li::before { position: absolute; left: 18px; content: counter(s); font-family: var(--mono); font-weight: 700; color: var(--pitch); }
 .lp-how li b { color: var(--ink); }
 .lp-how .lp-btn { background: var(--ink); color: #fff; }
 .lp-how .lp-btn:hover { background: #1d3a2d; }

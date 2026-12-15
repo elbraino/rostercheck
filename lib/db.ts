@@ -55,6 +55,7 @@ ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS enrichment jsonb;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_check jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS private boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS emails text[] NOT NULL DEFAULT '{}';
 CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);

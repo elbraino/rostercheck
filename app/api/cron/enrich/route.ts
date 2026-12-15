@@ -4,6 +4,7 @@ import type { ContactRow } from "@/lib/contacts";
 import { q } from "@/lib/db";
 import { enrichConfigured, enrichContact } from "@/lib/enrich";
 import { pickPlayers, processRepresentation } from "@/lib/represent";
+import { runClubCheck } from "@/lib/clubcheck";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -54,5 +55,12 @@ export async function GET(req: NextRequest) {
   }));
   const players = await pickPlayers(Math.min(Number(process.env.REP_BATCH ?? 3) || 3, 5));
   const reps = await Promise.all(players.map((c) => processRepresentation(c)));
-  return ok({ processed: rows.length, results: done, today: today + rows.length, representation: reps });
+  // Keep players' current club fresh: re-check each one every 30 days.
+  const stale = await q<ContactRow>(
+    `SELECT * FROM rc_contacts WHERE result->>'profile' = 'player' AND result->>'category' IN ('tm_profile','to_verify')
+       AND (club_check IS NULL OR (club_check->>'checkedAt')::timestamptz < now() - interval '30 days')
+     ORDER BY (club_check IS NULL) DESC, created_at LIMIT 2`,
+  );
+  const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
+  return ok({ processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length });
 }

@@ -201,6 +201,19 @@ export default function AdminBook() {
             <h2 style={{ margin: 0 }}>Contacts</h2>
             <span className="spacer" />
             <button className="btn ghost" disabled={Boolean(busy) || !pendingIds.length} onClick={() => void classify(pendingIds, false, "Classement des nouveaux contacts")}>Classer les nouveaux ({pendingIds.length})</button>
+            <button className="btn ghost" disabled={Boolean(busy)} onClick={async () => {
+              if (!confirm("Revérifier sur le web le club actuel de tous les joueurs ? (~1 cent par joueur, quelques minutes)")) return;
+              setErr(null); let changed = 0, n = 0;
+              try {
+                for (;;) {
+                  const r = await api<{ results: Array<{ before?: string | null; after?: string | null }>; remaining: number }>("/api/admin/clubcheck", { method: "POST", json: { days: 0, limit: 5 } });
+                  n += r.results.length; changed += r.results.filter((x) => x.after && x.after !== x.before).length;
+                  setBusy(`Vérification des clubs : ${n} joueur(s), ${changed} corrigé(s), ${r.remaining} restant(s)`);
+                  if (!r.results.length || r.remaining === 0) break;
+                }
+              } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
+              setBusy(null); setInfo(`${n} joueur(s) vérifié(s), ${changed} club(s) corrigé(s).`); await load();
+            }}>Revérifier les clubs</button>
           </div>
           {busy && <><div className="sub">{busy}…</div><div className="progress"><div style={{ width: `${Math.min(progress, 100)}%` }} /></div></>}
           {info && !busy && <div className="ok">{info}</div>}

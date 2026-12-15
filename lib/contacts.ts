@@ -1,5 +1,6 @@
 import { dbCache } from "./cache";
 import { classifyMany, defaultDeps, noCache } from "./classify";
+import { applyClubCheck } from "./clubcheck";
 import { q } from "./db";
 import type { ContactInput, ContactResult, ContactRole } from "./types";
 
@@ -17,6 +18,7 @@ export type ContactRow = {
   private: boolean;
   enrichment: import("./types").Enrichment | null;
   representation: import("./types").Representation | null;
+  club_check: import("./clubcheck").ClubCheck | null;
   pin_wikidata: string | null;
   pin_af: number | null;
   result: ContactResult | null;
@@ -35,9 +37,11 @@ export async function classifyAndStore(rows: ContactRow[], force: boolean): Prom
   if (!rows.length) return { done: 0, failed: 0 };
   const deps = defaultDeps(dbCache);
   const { results, failed } = await classifyMany(rows.map(toInput), force ? noCache(deps) : deps);
+  const checks = new Map(rows.map((r) => [r.id, r.club_check]));
   for (const r of results) {
     const { ref, ...rest } = r;
-    await q("UPDATE rc_contacts SET result = $2, classified_at = now(), last_error = NULL WHERE id = $1", [ref, JSON.stringify({ ...rest, ref })]);
+    const merged = applyClubCheck({ ...rest, ref } as import("./types").ContactResult, checks.get(ref ?? "") ?? null);
+    await q("UPDATE rc_contacts SET result = $2, classified_at = now(), last_error = NULL WHERE id = $1", [ref, JSON.stringify(merged)]);
   }
   if (failed.length) await q("UPDATE rc_contacts SET last_error = 'Source indisponible, réessayer' WHERE id = ANY($1::uuid[])", [failed]);
   return { done: results.length, failed: failed.length };

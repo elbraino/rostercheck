@@ -9,6 +9,9 @@ const ENDPOINT = "https://query.wikidata.org/sparql";
 const UA = "RosterCheck/0.2 (contact: rachid@nowisor.com) football-agent contact classifier";
 const NATIONAL = "wd:Q6979593 wd:Q1194951 wd:Q23759293 wd:Q23904673 wd:Q26887310 wd:Q26849042 wd:Q60770271 wd:Q105593931";
 
+/** Wikidata "unknown value" dates come back as genid URIs: treat them as absent. */
+const isoDate = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+
 export type Spell = { kind: "player" | "coach" | "employer" | "position"; team: string; start: string | null; end: string | null; national: boolean };
 export type WikidataPerson = {
   wikidataId: string;
@@ -120,7 +123,7 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
     if (!team || /^Q\d+$/.test(team)) continue;
     get(qidOf(r.item!.value)).spells.push({
       kind: r.kind!.value as Spell["kind"], team,
-      start: r.start?.value?.slice(0, 10) ?? null, end: r.end?.value?.slice(0, 10) ?? null,
+      start: isoDate(r.start?.value), end: isoDate(r.end?.value),
       national: r.nat?.value === "true",
     });
   }

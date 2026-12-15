@@ -1,0 +1,90 @@
+export type ContactInput = {
+  /** Client-side row id, echoed back */
+  ref: string;
+  name: string;
+  birthYear?: number | null;
+  nationality?: string | null;
+  club?: string | null;
+  /** Raw label(s) as saved in the phone, used for role and club hints */
+  label?: string | null;
+  role?: ContactRole | null;
+  /** Set by the back office to resolve homonyms */
+  pinWikidataId?: string | null;
+  pinApiFootballId?: number | null;
+};
+
+export type Category =
+  | "tm_profile" // person identified, Transfermarkt profile exists
+  | "to_verify" // a profile matches but evidence is weak or the contact's role conflicts
+  | "ambiguous" // several people share the name
+  | "player_no_tm" // player known to API-Football only
+  | "not_found"; // no Transfermarkt profile found
+
+/** What the Transfermarkt/Wikidata profile says the person is today */
+export type Profile = "player" | "coach" | "official" | "ex_player" | "deceased" | "unknown";
+
+/** Role read from how the contact is saved in the phone */
+export type ContactRole = "player" | "agent" | "coach" | "director" | "scout" | "staff" | "club" | "other" | "unknown";
+
+export type Candidate = {
+  name: string;
+  birthDate?: string | null;
+  nationality?: string | null;
+  club?: string | null;
+  transfermarktUrl?: string | null;
+  wikidataId?: string | null;
+  apiFootballId?: number | null;
+  score: number;
+};
+
+export type ContactResult = {
+  ref: string;
+  name: string;
+  category: Category;
+  profile?: Profile | null;
+  statusText?: string | null;
+  matchedName?: string | null;
+  confidence: number;
+  confidenceLabel?: string | null;
+  transfermarktUrl?: string | null;
+  transfermarktUrl2?: string | null;
+  transfermarktId?: string | null;
+  wikidataId?: string | null;
+  apiFootballId?: number | null;
+  birthDate?: string | null;
+  age?: number | null;
+  nationality?: string | null;
+  position?: string | null;
+  currentClub?: string | null;
+  since?: string | null;
+  lastTransfer?: { date: string; from: string | null; to: string | null; type: string | null } | null;
+  injured?: boolean | null;
+  photo?: string | null;
+  sources: string[];
+  statusCheckedAt: string;
+  candidates?: Candidate[];
+  note?: string | null;
+};
+
+export type AgentPlan = {
+  plan: "trial" | "quota" | "full";
+  visible: number; // contacts the agent can see
+  total: number;
+  fullUntil?: string | null;
+};
+
+export type AgentContactView = {
+  id: string;
+  name: string;
+  role?: ContactRole | null;
+  label?: string | null;
+  locked: boolean;
+  result?: ContactResult | null;
+};
+
+export type AgentView = {
+  agent: { name: string };
+  plan: AgentPlan;
+  contacts: AgentContactView[];
+  salesContact: string | null;
+};

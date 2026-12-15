@@ -1,0 +1,65 @@
+import { type NextRequest } from "next/server";
+import { newAgentToken, planOf } from "@/lib/access";
+import type { ContactRow } from "@/lib/contacts";
+import { q } from "@/lib/db";
+import { guardAdmin, isUuid, jsonError, ok, readJson } from "@/lib/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Ctx = { params: Promise<{ id: string }> };
+
+export async function GET(req: NextRequest, { params }: Ctx) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const { id } = await params;
+  if (!isUuid(id)) return jsonError("Introuvable.", 404);
+  const [agent] = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; created_at: Date; last_view_at: Date | null }>("SELECT * FROM rc_agents WHERE id = $1", [id]);
+  if (!agent) return jsonError("Introuvable.", 404);
+  const contacts = await q<ContactRow>("SELECT * FROM rc_contacts WHERE agent_id = $1 ORDER BY created_at, name", [id]);
+  const codes = await q("SELECT id, code_hint, kind, quota, days, label, revoked, redeemed_at, created_at FROM rc_codes WHERE agent_id = $1 OR redeemed_by = $1 ORDER BY created_at DESC", [id]);
+  return ok({
+    agent: { id: agent.id, name: agent.name, email: agent.email, token: agent.token, quotaExtra: agent.quota_extra, fullUntil: agent.full_until, lastViewAt: agent.last_view_at },
+    plan: planOf(agent, contacts.length),
+    contacts: contacts.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, unlocked: c.unlocked })),
+    codes,
+  });
+}
+
+/** Rename, change e-mail, rotate the private link, or adjust access manually. */
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const { id } = await params;
+  if (!isUuid(id)) return jsonError("Introuvable.", 404);
+  const b = await readJson<{ name?: string; email?: string | null; rotateToken?: boolean; quotaExtra?: number; fullUntil?: string | null }>(req);
+  if (!b) return jsonError("Requête invalide.", 400);
+  const sets: string[] = [];
+  const vals: unknown[] = [id];
+  const add = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  if (typeof b.name === "string" && b.name.trim()) add("name", b.name.trim().slice(0, 120));
+  if (b.email !== undefined) add("email", b.email ? String(b.email).slice(0, 200) : null);
+  if (b.rotateToken) add("token", newAgentToken());
+  if (b.quotaExtra !== undefined) {
+    const n = Number(b.quotaExtra);
+    if (!Number.isInteger(n) || n < 0) return jsonError("Pack invalide.", 400);
+    add("quota_extra", n);
+  }
+  if (b.fullUntil !== undefined) {
+    const d = b.fullUntil ? new Date(b.fullUntil) : null;
+    if (d && isNaN(d.getTime())) return jsonError("Date invalide.", 400);
+    add("full_until", d);
+  }
+  if (!sets.length) return jsonError("Rien à modifier.", 400);
+  const rows = await q(`UPDATE rc_agents SET ${sets.join(", ")} WHERE id = $1 RETURNING id`, vals);
+  return rows.length ? ok({ ok: true }) : jsonError("Introuvable.", 404);
+}
+
+export async function DELETE(req: NextRequest, { params }: Ctx) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const { id } = await params;
+  if (!isUuid(id)) return jsonError("Introuvable.", 404);
+  const rows = await q("DELETE FROM rc_agents WHERE id = $1 RETURNING id", [id]);
+  return rows.length ? ok({ ok: true }) : jsonError("Introuvable.", 404);
+}

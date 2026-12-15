@@ -1,0 +1,46 @@
+import { type NextRequest } from "next/server";
+import { classifyAndStore, type ContactRow } from "@/lib/contacts";
+import { q } from "@/lib/db";
+import { guardAdmin, isUuid, jsonError, ok, readJson } from "@/lib/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 30;
+
+type Ctx = { params: Promise<{ cid: string }> };
+
+/** Edit a contact (hints, or pin the right player among homonyms), then re-classify it. */
+export async function PATCH(req: NextRequest, { params }: Ctx) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const { cid } = await params;
+  if (!isUuid(cid)) return jsonError("Introuvable.", 404);
+  const b = await readJson<{ name?: string; birthYear?: number | null; club?: string | null; pinWikidataId?: string | null; pinApiFootballId?: number | null }>(req);
+  if (!b) return jsonError("Requête invalide.", 400);
+  const sets: string[] = [];
+  const vals: unknown[] = [cid];
+  const add = (col: string, v: unknown) => { vals.push(v); sets.push(`${col} = $${vals.length}`); };
+  if (typeof b.name === "string" && b.name.trim()) add("name", b.name.trim().slice(0, 120));
+  if (b.birthYear !== undefined) add("birth_year", b.birthYear && Number(b.birthYear) > 1940 && Number(b.birthYear) < 2020 ? Number(b.birthYear) : null);
+  if (b.club !== undefined) add("club", b.club ? String(b.club).slice(0, 80) : null);
+  if (b.pinWikidataId !== undefined) {
+    if (b.pinWikidataId !== null && !/^Q\d{1,12}$/.test(b.pinWikidataId)) return jsonError("Identifiant invalide.", 400);
+    add("pin_wikidata", b.pinWikidataId);
+  }
+  if (b.pinApiFootballId !== undefined) add("pin_af", b.pinApiFootballId ? Number(b.pinApiFootballId) : null);
+  if (!sets.length) return jsonError("Rien à modifier.", 400);
+  const [row] = await q<ContactRow>(`UPDATE rc_contacts SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, vals);
+  if (!row) return jsonError("Introuvable.", 404);
+  const res = await classifyAndStore([row], true);
+  const [fresh] = await q<ContactRow>("SELECT * FROM rc_contacts WHERE id = $1", [cid]);
+  return ok({ ...res, result: fresh.result, lastError: fresh.last_error });
+}
+
+export async function DELETE(req: NextRequest, { params }: Ctx) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const { cid } = await params;
+  if (!isUuid(cid)) return jsonError("Introuvable.", 404);
+  const rows = await q("DELETE FROM rc_contacts WHERE id = $1 RETURNING id", [cid]);
+  return rows.length ? ok({ ok: true }) : jsonError("Introuvable.", 404);
+}

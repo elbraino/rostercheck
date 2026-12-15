@@ -1,0 +1,117 @@
+import { Pool, type PoolClient, type QueryResultRow } from "pg";
+
+declare global {
+  // eslint-disable-next-line no-var
+  var __rcPool: Pool | undefined;
+  // eslint-disable-next-line no-var
+  var __rcSchema: Promise<void> | undefined;
+}
+
+function pool(): Pool {
+  if (!globalThis.__rcPool) {
+    const url = process.env.DATABASE_URL;
+    if (!url) throw new Error("DATABASE_URL not configured");
+    globalThis.__rcPool = new Pool({
+      connectionString: url,
+      max: 3,
+      idleTimeoutMillis: 10_000,
+      ssl: process.env.DATABASE_SSL === "require" ? { rejectUnauthorized: false } : undefined,
+    });
+  }
+  return globalThis.__rcPool;
+}
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS rc_agents (
+  id           uuid PRIMARY KEY,
+  name         text NOT NULL,
+  email        text,
+  token        text UNIQUE NOT NULL,
+  quota_extra  integer NOT NULL DEFAULT 0,
+  full_until   timestamptz,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  last_view_at timestamptz
+);
+
+CREATE TABLE IF NOT EXISTS rc_contacts (
+  id            uuid PRIMARY KEY,
+  agent_id      uuid NOT NULL REFERENCES rc_agents(id) ON DELETE CASCADE,
+  name          text NOT NULL,
+  birth_year    integer,
+  club          text,
+  nationality   text,
+  pin_wikidata  text,
+  pin_af        integer,
+  result        jsonb,
+  classified_at timestamptz,
+  last_error    text,
+  unlocked      boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS label text;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS role text;
+CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);
+CREATE INDEX IF NOT EXISTS rc_contacts_stale ON rc_contacts (classified_at);
+
+CREATE TABLE IF NOT EXISTS rc_codes (
+  id          uuid PRIMARY KEY,
+  code_hash   text UNIQUE NOT NULL,
+  code_hint   text NOT NULL,
+  kind        text NOT NULL CHECK (kind IN ('quota','full')),
+  quota       integer,
+  days        integer,
+  agent_id    uuid REFERENCES rc_agents(id) ON DELETE CASCADE,
+  redeemed_by uuid REFERENCES rc_agents(id) ON DELETE SET NULL,
+  redeemed_at timestamptz,
+  label       text,
+  revoked     boolean NOT NULL DEFAULT false,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS rc_cache (
+  key        text PRIMARY KEY,
+  payload    jsonb NOT NULL,
+  fetched_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS rc_redeem_attempts (
+  key        text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS rc_redeem_key ON rc_redeem_attempts (key, created_at);
+`;
+
+export async function ensureSchema(): Promise<void> {
+  if (!globalThis.__rcSchema) {
+    globalThis.__rcSchema = pool()
+      .query(SCHEMA)
+      .then(() => undefined)
+      .catch((e) => {
+        globalThis.__rcSchema = undefined;
+        throw e;
+      });
+  }
+  return globalThis.__rcSchema;
+}
+
+export async function q<T extends QueryResultRow = QueryResultRow>(sql: string, params: unknown[] = []): Promise<T[]> {
+  await ensureSchema();
+  const res = await pool().query<T>(sql, params);
+  return res.rows;
+}
+
+export async function tx<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  await ensureSchema();
+  const client = await pool().connect();
+  try {
+    await client.query("BEGIN");
+    const out = await fn(client);
+    await client.query("COMMIT");
+    return out;
+  } catch (e) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw e;
+  } finally {
+    client.release();
+  }
+}

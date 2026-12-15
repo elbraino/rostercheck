@@ -4,13 +4,6 @@ import { useMemo, useState } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Category, ContactResult, ContactRole, Profile } from "@/lib/types";
 
-export const CATEGORY_LABEL: Record<Category, string> = {
-  tm_profile: "Fiche Transfermarkt",
-  to_verify: "À vérifier",
-  ambiguous: "Homonymes",
-  player_no_tm: "Joueur sans fiche TM",
-  not_found: "Sans fiche trouvée",
-};
 export const PROFILE_LABEL: Record<Profile, string> = {
   player: "Joueur en activité",
   coach: "Entraîneur en poste",
@@ -19,8 +12,20 @@ export const PROFILE_LABEL: Record<Profile, string> = {
   deceased: "Décédé",
   unknown: "Statut non daté",
 };
-const ORDER: Record<Category, number> = { tm_profile: 0, to_verify: 1, ambiguous: 2, player_no_tm: 3, not_found: 4 };
-const PAGE = 60;
+
+/** Quick filters an agent actually uses: who is this person today. */
+type Filter = "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none";
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: "all", label: "Tous" },
+  { key: "player", label: "Joueurs" },
+  { key: "coach", label: "Entraîneurs" },
+  { key: "official", label: "Dirigeants" },
+  { key: "ex_player", label: "Anciens joueurs" },
+  { key: "agents", label: "Agents" },
+  { key: "verify", label: "À vérifier" },
+  { key: "none", label: "Sans fiche TM" },
+];
+const PAGE = 40;
 
 export type TableRow = {
   id: string;
@@ -37,155 +42,149 @@ export type TableRow = {
 };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const hasTm = (r: TableRow) => r.state === "open" && (r.result?.category === "tm_profile" || r.result?.category === "to_verify");
+const needsCheck = (r: TableRow) => r.state === "open" && (r.result?.category === "to_verify" || r.result?.category === "ambiguous");
 
-function rank(r: TableRow) {
-  return r.result && r.state === "open" ? ORDER[r.result.category] : r.state === "locked" ? 6 : 7;
+function matches(r: TableRow, f: Filter): boolean {
+  switch (f) {
+    case "all": return true;
+    case "agents": return r.role === "agent";
+    case "verify": return needsCheck(r);
+    case "none": return r.state === "open" && (r.result?.category === "not_found" || r.result?.category === "player_no_tm");
+    default: return hasTm(r) && r.result?.profile === f;
+  }
 }
 
-/** Tiles + search + filters + paged table. Used by the agent portal and the back office. */
+/** Order: people with a profile first (active before former), then to-check, then the rest, locked last. */
+function rank(r: TableRow): number {
+  if (r.state === "locked") return 90;
+  if (r.state !== "open" || !r.result) return 100;
+  const order: Partial<Record<Category, number>> = { tm_profile: 0, to_verify: 1, ambiguous: 2, player_no_tm: 3, not_found: 4 };
+  const prof: Record<Profile, number> = { player: 0, coach: 1, official: 2, ex_player: 3, unknown: 4, deceased: 5 };
+  return (order[r.result.category] ?? 5) * 10 + (r.result.profile ? prof[r.result.profile] : 6);
+}
+
+function initials(name: string) {
+  const t = name.replace(/[^\p{L}\s'-]/gu, " ").trim().split(/\s+/);
+  return ((t[0]?.[0] ?? "") + (t.length > 1 ? t[t.length - 1][0] : "")).toUpperCase() || "·";
+}
+
+/** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
 export function ContactBrowser({ rows, admin = false }: { rows: TableRow[]; admin?: boolean }) {
-  const [cat, setCat] = useState<Category | "all">("all");
-  const [role, setRole] = useState<ContactRole | "">("");
+  const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
 
-  const counts = useMemo(() => {
-    const c: Record<Category, number> = { tm_profile: 0, to_verify: 0, ambiguous: 0, player_no_tm: 0, not_found: 0 };
-    for (const r of rows) if (r.result && r.state === "open") c[r.result.category]++;
-    return c;
-  }, [rows]);
-  const roles = useMemo(() => [...new Set(rows.map((r) => r.role).filter(Boolean))] as ContactRole[], [rows]);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f.key, rows.filter((r) => matches(r, f.key)).length])) as Record<Filter, number>, [rows]);
   const filtered = useMemo(() => {
     const f = fold(q.trim());
     return rows
-      .filter((r) => (cat === "all" || (r.state === "open" && r.result?.category === cat)) && (!role || r.role === role))
+      .filter((r) => matches(r, filter))
       .filter((r) => !f || fold([r.name, r.label ?? "", ...(r.phones ?? []), ...(r.emails ?? []), r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? ""].join(" ")).includes(f))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
-  }, [rows, cat, role, q]);
+  }, [rows, filter, q]);
   const shown = filtered.slice(0, limit);
-  const reset = () => setLimit(PAGE);
 
   return (
-    <>
-      <div className="tiles">
-        <button className="tile" aria-pressed={cat === "all"} onClick={() => { setCat("all"); reset(); }}><div className="n">{rows.length}</div><div className="l">Tous les contacts</div></button>
-        {(Object.keys(CATEGORY_LABEL) as Category[]).filter((k) => k !== "player_no_tm" || counts[k]).map((k) => (
-          <button key={k} className="tile" aria-pressed={cat === k} onClick={() => { setCat(cat === k ? "all" : k); reset(); }}><div className="n">{counts[k]}</div><div className="l">{CATEGORY_LABEL[k]}</div></button>
+    <div className="browser">
+      <div className="searchbar">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <input type="search" placeholder="Nom, club, numéro…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} aria-label="Chercher" />
+      </div>
+      <div className="chips" role="toolbar" aria-label="Filtres">
+        {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
+          <button key={f.key} className="chip" aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setLimit(PAGE); }}>
+            {f.label}<span className="chip-n">{counts[f.key]}</span>
+          </button>
         ))}
       </div>
-      <div className="row filters">
-        <input className="field" type="search" placeholder="Chercher un nom, un club…" value={q} onChange={(e) => { setQ(e.target.value); reset(); }} aria-label="Chercher" />
-        {roles.length > 1 && (
-          <select className="field" value={role} onChange={(e) => { setRole(e.target.value as ContactRole | ""); reset(); }} aria-label="Rôle">
-            <option value="">Tous rôles</option>
-            {roles.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
-          </select>
-        )}
-        <span className="count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</span>
-      </div>
-      <ResultsTable rows={shown} admin={admin} />
-      {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus ({filtered.length - limit} restants)</button>}
-    </>
+      <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>
+      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
+      {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus · {filtered.length - limit} restants</button>}
+    </div>
   );
 }
 
-function ContactInfo({ r }: { r: TableRow }) {
+function Reach({ r }: { r: TableRow }) {
   if (!r.phones?.length && !r.emails?.length) return null;
   return (
-    <div className="contact-info">
-      {r.phones?.map((p) => {
-        const digits = p.replace(/\D/g, "");
-        return (
-          <span key={p} className="ci">
-            <a href={`tel:${p}`}>{p}</a>
-            {p.startsWith("+") && <a className="wa" href={`https://wa.me/${digits}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>}
-          </span>
-        );
-      })}
-      {r.emails?.map((e) => <span key={e} className="ci"><a href={`mailto:${e}`}>{e}</a></span>)}
+    <div className="reach">
+      {r.phones?.map((p) => (
+        <span key={p} className="reach-item">
+          <a className="reach-link" href={`tel:${p}`}>{p}</a>
+          {p.startsWith("+") && <a className="wa" href={`https://wa.me/${p.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${p}`}>WhatsApp</a>}
+        </span>
+      ))}
+      {r.emails?.map((e) => <a key={e} className="reach-link" href={`mailto:${e}`}>{e}</a>)}
     </div>
   );
 }
 
-function Links({ r }: { r: TableRow }) {
-  const x = r.result!;
-  if (x.transfermarktUrl) {
-    return (
-      <>
-        <a className="tm-link" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer">Voir la fiche ↗</a>
-        {x.transfermarktUrl2 && <div className="sub"><a href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">autre fiche (joueur / entraîneur)</a></div>}
-      </>
-    );
-  }
-  if (x.candidates?.length) {
-    return (
-      <ul className="cands">
-        {x.candidates.map((c, i) => (
-          <li key={i}>
-            {c.transfermarktUrl ? <a href={c.transfermarktUrl} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
-            {c.birthDate ? ` · ${c.birthDate.slice(0, 4)}` : ""}{c.club ? ` · ${c.club}` : ""}
-            {r.onPick && <> <button className="link-btn" onClick={() => r.onPick!(c)}>C'est lui</button></>}
-          </li>
-        ))}
-      </ul>
-    );
-  }
-  return <span className="sub">—</span>;
-}
+function ContactCard({ r, admin }: { r: TableRow; admin: boolean }) {
+  const x = r.state === "open" ? r.result : null;
+  const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
 
-export function ResultsTable({ rows, admin = false }: { rows: TableRow[]; admin?: boolean }) {
-  if (!rows.length) return <p className="sub">Aucun contact ne correspond.</p>;
+  if (!x) {
+    return (
+      <li className={`ccard${r.state === "locked" ? " is-locked" : ""}`}>
+        <div className="avatar p-none">{r.state === "locked" ? "🔒" : initials(r.name)}</div>
+        <div className="cbody">
+          <div className="cname">{r.name}</div>
+          {roleLabel && <div className="cmeta">{roleLabel}</div>}
+          <div className="cstatus muted-text">{r.state === "locked" ? "Débloquez avec un code d'accès" : r.state === "error" ? "Source indisponible, relancer" : "Vérification en cours"}</div>
+        </div>
+        {admin && r.actions && <div className="cactions">{r.actions}</div>}
+      </li>
+    );
+  }
+
+  const meta = [roleLabel, x.age ? `${x.age} ans` : null, x.nationality, x.position].filter(Boolean).join(" · ");
+  const identified = x.matchedName && fold(x.matchedName) !== fold(r.name) ? x.matchedName : null;
+  const profile = x.category === "tm_profile" || x.category === "to_verify" ? x.profile ?? "unknown" : null;
+
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Contact</th>
-            <th>Catégorie</th>
-            <th>Statut actuel</th>
-            <th>Club / équipe</th>
-            <th>Transfermarkt</th>
-            {admin && <th />}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => {
-            const x = r.state === "open" ? r.result : null;
-            const meta = [r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null, x?.age ? `${x.age} ans` : null, x?.nationality].filter(Boolean).join(" · ");
-            if (!x) {
-              return (
-                <tr key={r.id} className={r.state === "locked" ? "locked" : ""}>
-                  <td className="who"><div>{r.name}</div>{r.role && r.role !== "unknown" && <div className="sub">{ROLE_LABEL[r.role]}</div>}</td>
-                  <td colSpan={4} className="lock">{r.state === "locked" ? "🔒 Débloquez avec un code d'accès" : r.state === "error" ? "Source indisponible, relancer" : "Vérification en cours"}</td>
-                  {admin && <td>{r.actions}</td>}
-                </tr>
-              );
-            }
-            return (
-              <tr key={r.id}>
-                <td className="who">
-                  <div>{r.name}</div>
-                  {x.matchedName && fold(x.matchedName) !== fold(r.name) && <div className="sub">= {x.matchedName}</div>}
-                  {meta && <div className="sub">{meta}</div>}
-                  {r.label && fold(r.label) !== fold(r.name) && <div className="sub label">{r.label}</div>}
-                  <ContactInfo r={r} />
-                </td>
-                <td data-label="Catégorie">
-                  <span className={`pill ${x.category}`}>{CATEGORY_LABEL[x.category]}</span>
-                  {x.confidenceLabel && <div className="sub">{x.confidenceLabel}</div>}
-                </td>
-                <td data-label="Statut">
-                  {x.statusText ? <div>{x.statusText}</div> : <span className="sub">—</span>}
-                  {x.profile && <div className="sub">{PROFILE_LABEL[x.profile]} · {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</div>}
-                </td>
-                <td data-label="Club">{x.currentClub ?? <span className="sub">—</span>}{x.since && <div className="sub">depuis {x.since}</div>}</td>
-                <td data-label="Transfermarkt"><Links r={r} />{admin && x.note && <div className="sub">{x.note}</div>}</td>
-                {admin && <td>{r.actions}</td>}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <li className="ccard">
+      <div className={`avatar p-${profile ?? "none"}`}>{initials(identified ?? r.name)}</div>
+      <div className="cbody">
+        <div className="ctop">
+          <div className="cid">
+            <div className="cname">{r.name}</div>
+            {identified && <div className="cmeta">= {identified}</div>}
+            {meta && <div className="cmeta">{meta}</div>}
+          </div>
+          {x.transfermarktUrl && <a className="tm-btn" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer">Transfermarkt <span aria-hidden="true">↗</span></a>}
+        </div>
+
+        {profile && (
+          <div className="cstatus">
+            <span className={`dot p-${profile}`} aria-hidden="true" />
+            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}</span>
+          </div>
+        )}
+        {!profile && x.category === "not_found" && <div className="cstatus muted-text">Pas de fiche Transfermarkt</div>}
+        {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
+
+        {x.category === "ambiguous" && x.candidates?.length ? (
+          <div className="cands">
+            <div className="warn">Plusieurs personnes portent ce nom</div>
+            <ul>
+              {x.candidates.map((c, i) => (
+                <li key={i}>
+                  {c.transfermarktUrl ? <a href={c.transfermarktUrl} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
+                  <span className="muted-text">{c.birthDate ? ` · ${c.birthDate.slice(0, 4)}` : ""}{c.club ? ` · ${c.club}` : ""}</span>
+                  {r.onPick && <> <button className="link-btn" onClick={() => r.onPick!(c)}>C'est lui</button></>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
+        <Reach r={r} />
+        {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
+        {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}
+      </div>
+      {admin && r.actions && <div className="cactions">{r.actions}</div>}
+    </li>
   );
 }

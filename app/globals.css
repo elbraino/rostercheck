@@ -134,3 +134,15 @@ footer.foot { max-width: 1180px; margin: 0 auto; padding: 0 20px 40px; color: va
 .grid2 > .card + .card, .grid2 > .card { margin-top: 0; }
 select.field { width: auto; }
 @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } }
+
+.filters { margin-bottom: 12px; }
+.filters input[type="search"] { flex: 1 1 260px; min-width: 200px; }
+.filters select.field { flex: 0 1 220px; }
+.more { display: block; margin: 16px auto 0; }
+.sub.label { font-style: italic; }
+@media (max-width: 640px) {
+  .filters input[type="search"] { flex-basis: 100%; }
+  .filters select.field { flex: 1 1 auto; }
+  .table-wrap td[data-label] { flex-wrap: wrap; }
+  .table-wrap td[data-label] > div { flex: 1 1 auto; }
+}

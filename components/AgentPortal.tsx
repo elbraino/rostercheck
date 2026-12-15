@@ -6,6 +6,7 @@ import { ContactBrowser, type TableRow } from "./ResultsTable";
 
 function planText(v: AgentView): React.ReactNode {
   const p = v.plan;
+  if (p.plan === "team") return <><b>Accès équipe</b> · {p.total} contacts</>;
   if (p.plan === "full") {
     const until = p.fullUntil && new Date(p.fullUntil).getFullYear() < 2100 ? ` · jusqu'au ${new Date(p.fullUntil).toLocaleDateString("fr-FR")}` : "";
     return <><b>Accès complet</b>{until}</>;

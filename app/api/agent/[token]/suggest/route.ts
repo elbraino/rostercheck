@@ -15,13 +15,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const b = await readJson<{ contactId?: string; items?: Array<{ kind?: string; value?: string }> }>(req);
   const items = (b?.items ?? []).filter((i) => ["name", "club", "note"].includes(i.kind ?? "") && typeof i.value === "string" && i.value.trim().length >= 2).slice(0, 3);
   if (!b?.contactId || !isUuid(b.contactId) || !items.length) return jsonError("Requête invalide.", 400);
-  const [agent] = await q<{ id: string; full: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full FROM rc_agents WHERE token = $1", [token]);
+  const [agent] = await q<{ id: string; full: boolean; team: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
   const recent = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_suggestions WHERE agent_id = $1 AND created_at > now() - interval '1 hour'", [agent.id]);
   if ((recent[0]?.n ?? 0) >= 60) return jsonError("Trop de propositions. Réessayez plus tard.", 429);
   const [c] = await q<{ id: string }>(
-    `SELECT c.id FROM rc_contacts c WHERE c.id = $1 AND ($3::boolean OR (NOT c.private AND EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))`,
-    [b.contactId, agent.id, agent.full],
+    `SELECT c.id FROM rc_contacts c WHERE c.id = $1 AND ($4::boolean OR (NOT c.private AND ($3::boolean OR EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))))`,
+    [b.contactId, agent.id, agent.full, agent.team],
   );
   if (!c) return jsonError("Introuvable.", 404);
   for (const i of items) {

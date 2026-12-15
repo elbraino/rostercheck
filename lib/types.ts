@@ -69,7 +69,7 @@ export type ContactResult = {
 };
 
 export type AgentPlan = {
-  plan: "trial" | "quota" | "full";
+  plan: "trial" | "quota" | "full" | "team";
   visible: number; // contacts the agent can see
   total: number;
   fullUntil?: string | null;

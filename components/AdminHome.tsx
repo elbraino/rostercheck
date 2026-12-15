@@ -1,16 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import type { AgentPlan } from "@/lib/types";
 import { api } from "./adminApi";
 
-type AgentItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; total: number; players: number; pending: number; plan: AgentPlan };
+type _AgentItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; total: number; players: number; pending: number; plan: AgentPlan };
 
 export function AdminTopbar({ title }: { title?: string }) {
+  const path = usePathname();
+  const nav = [{ href: "/admin", label: "Utilisateurs" }, { href: "/admin/carnet", label: "Carnet partagé" }];
   return (
     <header className="topbar">
       <div className="topbar-inner">
-        <div className="brand"><span className="brand-mark" /> <a href="/admin" style={{ color: "#fff", textDecoration: "none" }}>Mercato.help</a> <small>back office{title ? ` · ${title}` : ""}</small></div>
+        <div className="brand"><span className="brand-mark" /> <a href="/admin" style={{ color: "#fff", textDecoration: "none" }}>Mercato.help</a> <small className="hide-sm">{title ?? "back office"}</small></div>
+        <nav className="adminnav">{nav.map((n) => <a key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}>{n.label}</a>)}</nav>
         <button className="plan" style={{ background: "transparent", cursor: "pointer" }} onClick={async () => { await fetch("/api/admin/login", { method: "DELETE" }); location.href = "/admin"; }}>Déconnexion</button>
       </div>
     </header>
@@ -18,7 +22,8 @@ export function AdminTopbar({ title }: { title?: string }) {
 }
 
 export function planBadge(p: AgentPlan) {
-  if (p.plan === "full") return <span className="pill under_contract">Complet{p.fullUntil && new Date(p.fullUntil).getFullYear() < 2100 ? ` → ${new Date(p.fullUntil).toLocaleDateString("fr-FR")}` : ""}</span>;
+  if (p.plan === "team") return <span className="pill under_contract">🔒 Équipe · tout</span>;
+  if (p.plan === "full") return <span className="pill tm_profile">Complet{p.fullUntil && new Date(p.fullUntil).getFullYear() < 2100 ? ` → ${new Date(p.fullUntil).toLocaleDateString("fr-FR")}` : ""}</span>;
   if (p.plan === "quota") return <span className="pill player_no_tm">Pack · {p.visible}/{p.total}</span>;
   return <span className="pill unknown">Essai · {p.visible}/{p.total}</span>;
 }
@@ -158,12 +163,43 @@ function Reports() {
   );
 }
 
+type Catalog = { total: number; team: number };
+type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; unlocked: number; plan: AgentPlan };
+type Level = "trial" | "pack" | "full" | "team";
+
+export function levelOf(u: { team: boolean; fullUntil: string | null; quotaExtra: number }): Level {
+  if (u.team) return "team";
+  if (u.fullUntil && new Date(u.fullUntil).getTime() > Date.now()) return "full";
+  return u.quotaExtra > 0 ? "pack" : "trial";
+}
+
+/** PATCH body that puts a user on a given access level. */
+export function levelPatch(level: Level, opts: { packSize?: number; fullUntil?: string | null } = {}) {
+  switch (level) {
+    case "team": return { team: true, fullUntil: null };
+    case "full": return { team: false, fullUntil: opts.fullUntil ?? "2200-01-01T00:00:00Z" };
+    case "pack": return { team: false, fullUntil: null, quotaExtra: Math.max(1, opts.packSize ?? 50) };
+    default: return { team: false, fullUntil: null, quotaExtra: 0 };
+  }
+}
+
+export const LEVELS: { key: Level; label: string; help: string }[] = [
+  { key: "trial", label: "Essai", help: "5 contacts" },
+  { key: "pack", label: "Pack", help: "5 + N contacts" },
+  { key: "full", label: "Complet", help: "Tout le carnet, hors contacts équipe" },
+  { key: "team", label: "🔒 Équipe", help: "Tout, y compris les contacts équipe" },
+];
+
 export default function AdminHome() {
-  const [agents, setAgents] = useState<AgentItem[] | null>(null);
+  const [users, setUsers] = useState<UserItem[] | null>(null);
+  const [catalog, setCatalog] = useState<Catalog | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
+  const [access, setAccess] = useState<"trial" | "full" | "team">("team");
+  const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch("/api/admin/agents", { cache: "no-store" });
@@ -171,46 +207,89 @@ export default function AdminHome() {
     const d = await res.json();
     if (!res.ok) return setErr(d.error ?? "Erreur");
     setNeedLogin(false);
-    setAgents(d.agents);
+    setUsers(d.agents);
+    setCatalog(d.catalog);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   if (needLogin) return <Login onDone={() => void load()} />;
 
+  const linkOf = (u: UserItem) => `${location.origin}/a/${u.token}`;
+  const setLevel = async (u: UserItem, level: Level) => {
+    let packSize: number | undefined;
+    if (level === "pack") { const v = prompt(`Nombre de contacts en plus de l'essai pour ${u.name} :`, String(u.quotaExtra || 50)); if (v === null) return; packSize = Number(v) || 50; }
+    try { await api(`/api/admin/agents/${u.id}`, { method: "PATCH", json: levelPatch(level, { packSize }) }); setInfo(`${u.name} : accès « ${LEVELS.find((l) => l.key === level)!.label} ».`); await load(); }
+    catch (x) { setErr(x instanceof Error ? x.message : "Erreur"); }
+  };
+  const shown = (users ?? []).filter((u) => !q.trim() || `${u.name} ${u.email ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+  const counts = Object.fromEntries(LEVELS.map((l) => [l.key, (users ?? []).filter((u) => levelOf(u) === l.key).length]));
+
   return (
     <>
       <AdminTopbar />
       <main className="wrap">
+        {catalog && (
+          <div className="stats3">
+            <div><b>{catalog.total.toLocaleString("fr-FR")}</b><span>contacts dans le carnet partagé</span></div>
+            <div><b>{catalog.team.toLocaleString("fr-FR")}</b><span>dont réservés à l'équipe</span></div>
+            <div><b>{users?.length ?? 0}</b><span>utilisateurs · {counts.team} équipe · {counts.full} complet · {(counts.trial ?? 0) + (counts.pack ?? 0)} essai/pack</span></div>
+            <div><a className="btn ghost" style={{ textDecoration: "none", display: "inline-block" }} href="/admin/carnet">Gérer le carnet →</a></div>
+          </div>
+        )}
         <Suggestions />
         <Reports />
+
         <section className="card">
-          <h2>Nouvel agent</h2>
+          <h2>Nouvel utilisateur</h2>
           <form className="row" onSubmit={async (e) => {
             e.preventDefault(); setErr(null);
-            try { const { id } = await api<{ id: string }>("/api/admin/agents", { method: "POST", json: { name, email } }); location.href = `/admin/agents/${id}`; }
-            catch (x) { setErr(x instanceof Error ? x.message : "Erreur"); }
+            try {
+              const { id } = await api<{ id: string }>("/api/admin/agents", { method: "POST", json: { name, email, access } });
+              setName(""); setEmail("");
+              await load();
+              setInfo("Utilisateur créé : copiez son lien dans la liste ci-dessous.");
+              void id;
+            } catch (x) { setErr(x instanceof Error ? x.message : "Erreur"); }
           }}>
-            <input className="field" style={{ flex: 2 }} placeholder="Nom de l'agent ou de l'agence" value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="field" style={{ flex: 2 }} placeholder="Nom (agent, agence…)" value={name} onChange={(e) => setName(e.target.value)} />
             <input className="field" style={{ flex: 2 }} placeholder="E-mail (optionnel)" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+            <select className="field" style={{ flex: 1 }} value={access} onChange={(e) => setAccess(e.target.value as typeof access)} aria-label="Accès">
+              <option value="team">🔒 Équipe (tout)</option>
+              <option value="full">Complet (hors équipe)</option>
+              <option value="trial">Essai (5 contacts)</option>
+            </select>
             <button className="btn" disabled={!name.trim()}>Créer</button>
           </form>
           {err && <div className="err">{err}</div>}
+          {info && <div className="ok">{info}</div>}
         </section>
 
         <section className="card">
-          <h2>Agents</h2>
-          {!agents ? <p className="sub">Chargement…</p> : agents.length === 0 ? <p className="sub">Aucun agent pour l'instant.</p> : (
+          <div className="row" style={{ marginBottom: 10 }}>
+            <h2 style={{ margin: 0 }}>Utilisateurs ({users?.length ?? 0})</h2>
+            <span className="spacer" />
+            <input className="field" style={{ maxWidth: 240 }} type="search" placeholder="Chercher…" value={q} onChange={(e) => setQ(e.target.value)} />
+          </div>
+          {!users ? <p className="sub">Chargement…</p> : users.length === 0 ? <p className="sub">Aucun utilisateur pour l'instant.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Agent</th><th>Contacts</th><th>Joueurs</th><th>Accès</th><th className="hide-sm">Dernière visite</th></tr></thead>
+                <thead><tr><th>Utilisateur</th><th>Accès</th><th>Voit</th><th className="hide-sm">Dernière visite</th><th>Lien</th></tr></thead>
                 <tbody>
-                  {agents.map((a) => (
-                    <tr key={a.id}>
-                      <td className="who"><a href={`/admin/agents/${a.id}`}>{a.name}</a>{a.email && <div className="sub">{a.email}</div>}</td>
-                      <td data-label="Contacts" className="mono">{a.total}{a.pending ? <span className="sub"> ({a.pending} à classer)</span> : null}</td>
-                      <td data-label="Joueurs" className="mono">{a.players}</td>
-                      <td data-label="Accès">{planBadge(a.plan)}</td>
-                      <td className="hide-sm sub mono">{a.lastViewAt ? new Date(a.lastViewAt).toLocaleString("fr-FR") : "jamais"}</td>
+                  {shown.map((u) => (
+                    <tr key={u.id}>
+                      <td className="who"><a href={`/admin/agents/${u.id}`}>{u.name}</a>{u.email && <div className="sub">{u.email}</div>}</td>
+                      <td data-label="Accès">
+                        <select className="field" style={{ minWidth: 150 }} value={levelOf(u)} onChange={(e) => void setLevel(u, e.target.value as Level)} aria-label={`Accès de ${u.name}`}>
+                          {LEVELS.map((l) => <option key={l.key} value={l.key}>{l.label}{l.key === "pack" && levelOf(u) === "pack" ? ` (+${u.quotaExtra})` : ""}</option>)}
+                        </select>
+                      </td>
+                      <td data-label="Voit" className="mono">{u.plan.visible.toLocaleString("fr-FR")} / {u.plan.total.toLocaleString("fr-FR")}</td>
+                      <td className="hide-sm sub mono">{u.lastViewAt ? new Date(u.lastViewAt).toLocaleString("fr-FR") : "jamais"}</td>
+                      <td data-label="Lien" className="row" style={{ gap: 6 }}>
+                        <button className="btn ghost" onClick={() => { void navigator.clipboard.writeText(linkOf(u)); setInfo(`Lien de ${u.name} copié.`); }}>Copier</button>
+                        <a className="btn ghost" style={{ textDecoration: "none" }} href={`https://wa.me/?text=${encodeURIComponent(`Votre accès Mercato.help : ${linkOf(u)}`)}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                        <a className="btn ghost" style={{ textDecoration: "none" }} href={`/admin/agents/${u.id}`}>Gérer</a>
+                      </td>
                     </tr>
                   ))}
                 </tbody>

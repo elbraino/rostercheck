@@ -14,7 +14,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!validToken(token)) return jsonError("Lien invalide.", 404);
   const b = await readJson<{ contactId?: string; phone?: string; note?: string }>(req);
   if (!b?.contactId || !isUuid(b.contactId) || typeof b.phone !== "string") return jsonError("Requête invalide.", 400);
-  const [agent] = await q<{ id: string; full: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full FROM rc_agents WHERE token = $1", [token]);
+  const [agent] = await q<{ id: string; full: boolean; team: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
   const recent = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_reports WHERE agent_id = $1 AND created_at > now() - interval '1 hour'", [agent.id]);
   if ((recent[0]?.n ?? 0) >= 30) return jsonError("Trop de signalements. Réessayez plus tard.", 429);
@@ -22,7 +22,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const [c] = await q<{ phones: string[] }>(
     `SELECT c.phones FROM rc_contacts c WHERE c.id = $1 AND (
        $3::boolean OR (NOT c.private AND EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))`,
-    [b.contactId, agent.id, agent.full],
+    [b.contactId, agent.id, agent.full, agent.team],
   );
   if (!c || !c.phones.includes(b.phone)) return jsonError("Introuvable.", 404);
   await q(

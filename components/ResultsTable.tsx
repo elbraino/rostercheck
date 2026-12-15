@@ -14,7 +14,7 @@ export const PROFILE_LABEL: Record<Profile, string> = {
 };
 
 /** Quick filters an agent actually uses: who is this person today. */
-type Filter = "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none";
+type Filter = "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none" | "team" | "pending";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Tous" },
   { key: "player", label: "Joueurs" },
@@ -24,6 +24,8 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "agents", label: "Agents" },
   { key: "verify", label: "À vérifier" },
   { key: "none", label: "Sans fiche TM" },
+  { key: "team", label: "🔒 Équipe" },
+  { key: "pending", label: "Non classés" },
 ];
 const PAGE = 40;
 
@@ -40,6 +42,8 @@ export type TableRow = {
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
   onPick?: (c: NonNullable<ContactResult["candidates"]>[number]) => void;
+  /** Restricted to team members (shown to admin and team members only). */
+  team?: boolean;
 };
 
 const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -51,6 +55,8 @@ function matches(r: TableRow, f: Filter): boolean {
     case "all": return true;
     case "agents": return r.role === "agent";
     case "verify": return needsCheck(r);
+    case "team": return Boolean(r.team);
+    case "pending": return r.state === "pending" || r.state === "error";
     case "none": return r.state === "open" && (r.result?.category === "not_found" || r.result?.category === "player_no_tm");
     default: return hasTm(r) && r.result?.profile === f;
   }
@@ -96,7 +102,8 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 }
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport, onSuggest }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn }) {
+export function ContactBrowser({ rows, admin = false, onReport, onSuggest, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
+  const [sel, setSel] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -124,8 +131,19 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest }: { r
           </button>
         ))}
       </div>
-      <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>
-      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
+      {bulk ? (
+        <div className="row bulkbar">
+          <label className="sub"><input type="checkbox" checked={filtered.length > 0 && filtered.every((r) => sel.has(r.id))} onChange={(e) => setSel(e.target.checked ? new Set(filtered.map((r) => r.id)) : new Set())} /> {filtered.length} contact{filtered.length > 1 ? "s" : ""} · tout sélectionner</label>
+          <span className="spacer" />
+          {sel.size > 0 && <span className="sub">{sel.size} sélectionné(s)</span>}
+          {bulk([...sel], () => setSel(new Set()))}
+        </div>
+      ) : <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>}
+      {shown.length ? <ul className="cards">{shown.map((r) => (
+        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest}
+          selected={bulk ? sel.has(r.id) : undefined}
+          onSelect={bulk ? () => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; }) : undefined} />
+      ))}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
       {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus · {filtered.length - limit} restants</button>}
     </div>
   );
@@ -180,13 +198,15 @@ function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
   );
 }
 
-function ContactCard({ r, admin, onReport, onSuggest }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn }) {
+function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; selected?: boolean; onSelect?: () => void }) {
+  const pick = onSelect ? <input className="csel" type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={`Sélectionner ${r.name}`} /> : null;
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
 
   if (!x) {
     return (
-      <li className={`ccard${r.state === "locked" ? " is-locked" : ""}`}>
+      <li className={`ccard${r.state === "locked" ? " is-locked" : ""}${selected ? " is-sel" : ""}`}>
+        {pick}
         <div className="avatar p-none">{r.state === "locked" ? "🔒" : initials(r.name)}</div>
         <div className="cbody">
           <div className="cname">{r.name}</div>
@@ -203,12 +223,13 @@ function ContactCard({ r, admin, onReport, onSuggest }: { r: TableRow; admin: bo
   const profile = x.category === "tm_profile" || x.category === "to_verify" ? x.profile ?? "unknown" : null;
 
   return (
-    <li className="ccard">
+    <li className={`ccard${selected ? " is-sel" : ""}`}>
+      {pick}
       <div className={`avatar p-${profile ?? "none"}`}>{initials(identified ?? r.name)}</div>
       <div className="cbody">
         <div className="ctop">
           <div className="cid">
-            <div className="cname">{r.name}</div>
+            <div className="cname">{r.name}{r.team && <span className="teambadge" title="Visible par l'équipe uniquement">🔒 équipe</span>}</div>
             {identified && <div className="cmeta">= {identified}</div>}
             {meta && <div className="cmeta">{meta}</div>}
           </div>

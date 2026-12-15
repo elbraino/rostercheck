@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
      WHERE c.result->>'category' IN ('tm_profile','player_no_tm')
        AND c.classified_at < now() - interval '20 hours'
        AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id)
-            OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now()))
+            OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team))
      ORDER BY c.classified_at ASC LIMIT $1`,
     [limit],
   );

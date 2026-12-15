@@ -56,9 +56,10 @@ export function validToken(t: string): boolean {
   return /^[A-Za-z0-9_-]{24}$/.test(t);
 }
 
-type AgentRow = { id: string; name: string; quota_extra: number; full_until: Date | null };
+type AgentRow = { id: string; name: string; quota_extra: number; full_until: Date | null; team?: boolean };
 
 export function planOf(agent: AgentRow, total: number): AgentPlan {
+  if (agent.team) return { plan: "team", visible: total, total, fullUntil: null };
   const fullActive = agent.full_until !== null && agent.full_until.getTime() > Date.now();
   if (fullActive) return { plan: "full", visible: total, total, fullUntil: agent.full_until!.toISOString() };
   const allowance = trialLimit() + agent.quota_extra;

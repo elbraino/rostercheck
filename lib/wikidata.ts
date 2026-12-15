@@ -36,6 +36,9 @@ const lit = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').r
 const qidOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
 
 /** Commons file URL (Special:FilePath/…) → 128 px thumbnail served by Wikimedia. */
+/** Senior men's league only (clubs often list their women's, youth or reserve leagues too). */
+const menLeague = (v?: string) => (v && !/^Q\d+$/.test(v) && !/women|féminin|feminin|frauen|femenin|femminile|kvinn|youth|jeunes|u-?\d\d|under-\d\d|reserve|réserve|amateur/i.test(v) ? v : null);
+
 export const commonsThumb = (url: string) => url.replace(/^http:/, "https:") + (url.includes("?") ? "&" : "?") + "width=128";
 
 /** QID → portrait thumbnail, for backfilling existing results. */
@@ -154,13 +157,13 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
     if (!team || /^Q\d+$/.test(team)) continue;
     const person = get(qidOf(r.item!.value));
     const dup = person.spells.find((x) => x.kind === r.kind!.value && x.team === team && x.start === isoDate(r.start?.value) && x.end === isoDate(r.end?.value));
-    if (dup) { dup.country ??= r.ctryLabel?.value && !/^Q\d+$/.test(r.ctryLabel.value) ? r.ctryLabel.value : null; dup.league ??= r.leagueLabel?.value && !/^Q\d+$/.test(r.leagueLabel.value) ? r.leagueLabel.value : null; continue; }
+    if (dup) { dup.country ??= r.ctryLabel?.value && !/^Q\d+$/.test(r.ctryLabel.value) ? r.ctryLabel.value : null; dup.league ??= menLeague(r.leagueLabel?.value); continue; }
     person.spells.push({
       kind: r.kind!.value as Spell["kind"], team,
       start: isoDate(r.start?.value), end: isoDate(r.end?.value),
       national: r.nat?.value === "true",
       country: r.ctryLabel?.value && !/^Q\d+$/.test(r.ctryLabel.value) ? r.ctryLabel.value : null,
-      league: r.leagueLabel?.value && !/^Q\d+$/.test(r.leagueLabel.value) ? r.leagueLabel.value : null,
+      league: menLeague(r.leagueLabel?.value),
     });
   }
   for (const p of people.values()) if (!p.names.length) p.names.push(p.label);

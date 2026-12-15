@@ -122,8 +122,14 @@ export function deriveStatus(
   const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const own = new Set([profile.name, profile.firstname, profile.lastname].filter(Boolean).flatMap((x) => fold(x!).split(/[^a-z]+/)).filter((t) => t.length >= 3));
   const inName = latestTransfer?.teams.in?.name ? fold(latestTransfer.teams.in.name).split(/[^a-z]+/) : [];
-  const released = Boolean(latestTransfer && /free agent|released|libre/i.test(latestTransfer.type ?? "") && (!latestTransfer.teams.in?.name || inName.some((t) => own.has(t))));
-  if (released) currentClub = null;
+  let released = Boolean(latestTransfer && /free agent|released|libre/i.test(latestTransfer.type ?? "") && (!latestTransfer.teams.in?.name || inName.some((t) => own.has(t))));
+  if (released) {
+    // Released, then signed elsewhere without a recorded transfer: a later season at a club means he is not free.
+    const relSeason = currentSeason(new Date(latestTransfer!.date + "T00:00:00Z"));
+    const later = clubSeasons.filter((t) => t.season > relSeason).sort((a, b) => b.season - a.season)[0];
+    if (later) { released = false; currentClub = later.team.name; }
+    else currentClub = null;
+  }
   return {
     currentClub,
     freeAgentSince: released ? latestTransfer!.date : null,

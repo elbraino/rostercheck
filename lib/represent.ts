@@ -42,7 +42,7 @@ export async function findRepresentation(c: ContactRow): Promise<RepProposal> {
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored", temperature: 0.1, max_tokens: 4000,
-        response_format: { type: "json_object" }, web_search: { depth: "standard", max_results: 5 },
+        response_format: { type: "json_object" }, web_search: { depth: process.env.REP_DEPTH === "standard" ? "standard" : "deep", max_results: 6 },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: who }],
       }),
     });
@@ -74,11 +74,13 @@ export async function findRepresentation(c: ContactRow): Promise<RepProposal> {
   }
 }
 
-/** Auto-apply only when confident, from Transfermarkt or the agency site, and recent (≤ 18 months). */
+/** Auto-apply only when backed by Transfermarkt (or the agency site, when high) and recent (≤ 18 months). */
 export function isReliable(p: RepProposal, now = new Date()): boolean {
-  if (p.confidence !== "high" || !(p.agent || p.agency)) return false;
-  const trusted = p.sources.some((u) => /transfermarkt\./i.test(u) || (p.website && u.startsWith(p.website.replace(/\/$/, ""))));
-  if (!trusted) return false;
+  if (p.confidence === "low" || !(p.agent || p.agency)) return false;
+  const tm = p.sources.some((u) => /transfermarkt\./i.test(u));
+  const site = p.sources.some((u) => p.website && u.startsWith(p.website.replace(/\/$/, "")));
+  // high: Transfermarkt or the agency site; medium: only with Transfermarkt as a source
+  if (!(p.confidence === "high" ? tm || site : tm)) return false;
   if (!p.asOf) return false;
   const t = new Date(p.asOf.length === 7 ? `${p.asOf}-01` : p.asOf).getTime();
   return Number.isFinite(t) && now.getTime() - t <= 548 * 86400_000;

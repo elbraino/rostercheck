@@ -23,8 +23,11 @@ const fmtMonth = (s: string | null) => {
   return Number.isFinite(d.getTime()) ? d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }) : s;
 };
 
+/** Only answers backed by the player's Transfermarkt page are trusted. */
+export const tmBacked = (cc: Pick<ClubCheck, "sources" | "confidence">) => cc.confidence !== "low" && cc.sources.some((u) => /^https?:\/\/(www\.)?transfermarkt\.[a-z.]+\/.+\/(profil|transfers|leistungsdaten)\/spieler\/\d+/i.test(u));
+
 export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactResult {
-  if (!cc || cc.confidence === "low" || r.profile !== "player") return r;
+  if (!cc || !tmBacked(cc) || r.profile !== "player") return r;
   if (r.sources?.includes("api-football")) return r;
   const day = new Date(cc.checkedAt).toLocaleDateString("fr-FR");
   if (cc.status === "retired") return { ...r, profile: "ex_player", currentClub: null, since: null, statusText: `Retraité (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };
@@ -36,12 +39,13 @@ export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactR
     since: cc.since ? cc.since.slice(0, 4) : null,
     statusText: `Joueur – ${cc.club}${cc.onLoanFrom ? ` (prêt de ${cc.onLoanFrom})` : ""}`,
     sources: [...(r.sources ?? []).filter((s) => s !== "web"), "web"],
-    note: `Club vérifié sur le web le ${day}.`,
+    note: `Club vérifié sur Transfermarkt le ${day}.`,
   };
 }
 
-const SYSTEM = (today: string) => `Today is ${today}. Find the CURRENT club of a professional football player, as of today.
-Use web search; prefer the player's Transfermarkt page, the club's official squad page, league sites and news from the last 6 months.
+const SYSTEM = (today: string) => `Today is ${today}. Find the CURRENT club of a professional football player, as of today,
+from his Transfermarkt profile ("Current club" / "Aktueller Verein", contract and loan fields). Use web search to open it.
+Put the exact Transfermarkt profile URL first in "sources". If you could not read his Transfermarkt profile, set confidence to "low".
 Watch for loans (current club = club he is loaned to), free agents (no club) and retirements.
 Reply with ONE JSON object only:
 {"status":"club"|"free"|"retired","club": current club name or null,"onLoanFrom": parent club if on loan else null,

@@ -16,7 +16,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const b = await readJson<{ ids?: string[]; force?: boolean }>(req);
   const ids = (b?.ids ?? []).filter((x) => typeof x === "string" && isUuid(x)).slice(0, BATCH);
   if (!ids.length) return jsonError("Aucun contact.", 400);
-  const rows = await q<ContactRow>("SELECT * FROM rc_contacts WHERE agent_id = $1 AND id = ANY($2::uuid[])", [id, ids]);
+  const rows = await q<ContactRow>("SELECT * FROM rc_contacts WHERE id = ANY($1::uuid[])", [ids]);
   const res = await classifyAndStore(rows, Boolean(b?.force));
   return ok(res);
 }

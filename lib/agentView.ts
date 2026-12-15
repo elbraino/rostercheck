@@ -9,10 +9,14 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
     [token],
   );
   if (!agent) return null;
-  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE agent_id = $1", [agent.id]))[0].n;
+  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts"))[0].n;
   const plan = planOf(agent, total);
   if (plan.plan !== "full") await allocateUnlocks(agent.id, plan.visible);
-  const rows = await q<ContactRow>("SELECT * FROM rc_contacts WHERE agent_id = $1 ORDER BY created_at, name", [agent.id]);
+  const rows = await q<ContactRow>(
+    `SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked
+     FROM rc_contacts c ORDER BY c.created_at, c.name`,
+    [agent.id],
+  );
   return {
     agent: { name: agent.name },
     plan,

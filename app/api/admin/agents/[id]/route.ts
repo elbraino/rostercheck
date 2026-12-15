@@ -16,7 +16,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   if (!isUuid(id)) return jsonError("Introuvable.", 404);
   const [agent] = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; created_at: Date; last_view_at: Date | null }>("SELECT * FROM rc_agents WHERE id = $1", [id]);
   if (!agent) return jsonError("Introuvable.", 404);
-  const contacts = await q<ContactRow>("SELECT * FROM rc_contacts WHERE agent_id = $1 ORDER BY created_at, name", [id]);
+  const contacts = await q<ContactRow>(
+    `SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked
+     FROM rc_contacts c ORDER BY c.created_at, c.name`,
+    [id],
+  );
   const codes = await q("SELECT id, code_hint, kind, quota, days, label, revoked, redeemed_at, created_at FROM rc_codes WHERE agent_id = $1 OR redeemed_by = $1 ORDER BY created_at DESC", [id]);
   return ok({
     agent: { id: agent.id, name: agent.name, email: agent.email, token: agent.token, quotaExtra: agent.quota_extra, fullUntil: agent.full_until, lastViewAt: agent.last_view_at },

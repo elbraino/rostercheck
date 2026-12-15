@@ -55,6 +55,25 @@ ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS emails text[] NOT NULL DEFAULT 
 CREATE INDEX IF NOT EXISTS rc_contacts_agent ON rc_contacts (agent_id, created_at);
 CREATE INDEX IF NOT EXISTS rc_contacts_stale ON rc_contacts (classified_at);
 
+-- Shared catalogue: contacts belong to nobody; agent_id only records who imported them.
+ALTER TABLE rc_contacts ALTER COLUMN agent_id DROP NOT NULL;
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'rc_contacts_agent_id_fkey' AND confdeltype = 'c') THEN
+    ALTER TABLE rc_contacts DROP CONSTRAINT rc_contacts_agent_id_fkey;
+    ALTER TABLE rc_contacts ADD CONSTRAINT rc_contacts_agent_id_fkey FOREIGN KEY (agent_id) REFERENCES rc_agents(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS rc_unlocks (
+  agent_id   uuid NOT NULL REFERENCES rc_agents(id) ON DELETE CASCADE,
+  contact_id uuid NOT NULL REFERENCES rc_contacts(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (agent_id, contact_id)
+);
+INSERT INTO rc_unlocks (agent_id, contact_id)
+  SELECT agent_id, id FROM rc_contacts WHERE unlocked AND agent_id IS NOT NULL
+  ON CONFLICT DO NOTHING;
+UPDATE rc_contacts SET unlocked = false WHERE unlocked;
+
 CREATE TABLE IF NOT EXISTS rc_codes (
   id          uuid PRIMARY KEY,
   code_hash   text UNIQUE NOT NULL,

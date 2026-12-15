@@ -5,7 +5,7 @@ import type { ContactInput, ContactResult, ContactRole } from "./types";
 
 export type ContactRow = {
   id: string;
-  agent_id: string;
+  agent_id: string | null;
   name: string;
   birth_year: number | null;
   club: string | null;

@@ -18,10 +18,11 @@ export async function GET(req: NextRequest) {
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
   const limit = Math.min(Math.max(Number(process.env.CRON_BATCH ?? 40) || 40, 1), 200);
   const rows = await q<ContactRow>(
-    `SELECT c.* FROM rc_contacts c JOIN rc_agents a ON a.id = c.agent_id
+    `SELECT c.* FROM rc_contacts c
      WHERE c.result->>'category' IN ('tm_profile','player_no_tm')
        AND c.classified_at < now() - interval '20 hours'
-       AND (c.unlocked OR a.full_until > now())
+       AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id)
+            OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now()))
      ORDER BY c.classified_at ASC LIMIT $1`,
     [limit],
   );

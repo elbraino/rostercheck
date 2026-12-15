@@ -12,9 +12,9 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const rows = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; created_at: Date; last_view_at: Date | null; total: number; players: number; pending: number }>(
     `SELECT a.*, 
-       (SELECT COUNT(*)::int FROM rc_contacts c WHERE c.agent_id = a.id) AS total,
-       (SELECT COUNT(*)::int FROM rc_contacts c WHERE c.agent_id = a.id AND c.result->>'category' IN ('tm_profile','player_no_tm')) AS players,
-       (SELECT COUNT(*)::int FROM rc_contacts c WHERE c.agent_id = a.id AND c.result IS NULL) AS pending
+       (SELECT COUNT(*)::int FROM rc_contacts c) AS total,
+       (SELECT COUNT(*)::int FROM rc_contacts c WHERE c.result->>'category' IN ('tm_profile','player_no_tm')) AS players,
+       (SELECT COUNT(*)::int FROM rc_contacts c WHERE c.result IS NULL) AS pending
      FROM rc_agents a ORDER BY a.created_at DESC`,
   );
   return ok({ agents: rows.map((a) => ({ id: a.id, name: a.name, email: a.email, token: a.token, createdAt: a.created_at, lastViewAt: a.last_view_at, total: a.total, players: a.players, pending: a.pending, plan: planOf(a, a.total) })) });

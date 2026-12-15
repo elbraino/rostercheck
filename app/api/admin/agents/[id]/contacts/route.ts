@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const [agent] = await q("SELECT id FROM rc_agents WHERE id = $1", [id]);
   if (!agent) return jsonError("Introuvable.", 404);
 
-  const existing = new Map((await q<{ id: string; name: string; birth_year: number | null }>("SELECT id, name, birth_year FROM rc_contacts WHERE agent_id = $1", [id])).map((r) => [cacheKey(r.name, r.birth_year), r.id]));
+  const existing = new Map((await q<{ id: string; name: string; birth_year: number | null }>("SELECT id, name, birth_year FROM rc_contacts")).map((r) => [cacheKey(r.name, r.birth_year), r.id]));
   const inserts: { id: string; name: string; birthYear: number | null; club: string | null; nationality: string | null; label: string | null; role: string; phones: string[]; emails: string[] }[] = [];
   const merges = new Map<string, { phones: string[]; emails: string[] }>();
   for (const c of b.contacts) {
@@ -70,8 +70,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         `UPDATE rc_contacts SET
            phones = (SELECT COALESCE(array_agg(DISTINCT x), '{}') FROM unnest(phones || $2::text[]) x),
            emails = (SELECT COALESCE(array_agg(DISTINCT x), '{}') FROM unnest(emails || $3::text[]) x)
-         WHERE id = $1 AND agent_id = $4`,
-        [cid, cleanPhones(m.phones), cleanEmails(m.emails), id],
+         WHERE id = $1`,
+        [cid, cleanPhones(m.phones), cleanEmails(m.emails)],
       );
     }
   });

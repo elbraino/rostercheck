@@ -74,13 +74,15 @@ const CATEGORY_PRIORITY = `CASE result->>'category' WHEN 'tm_profile' THEN 0 WHE
 export async function allocateUnlocks(agentId: string, allowance: number): Promise<void> {
   await tx(async (c) => {
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`agent:${agentId}`]);
-    const { rows } = await c.query<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE agent_id = $1 AND unlocked", [agentId]);
+    const { rows } = await c.query<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_unlocks WHERE agent_id = $1", [agentId]);
     const missing = allowance - rows[0].n;
     if (missing <= 0) return;
     await c.query(
-      `UPDATE rc_contacts SET unlocked = true WHERE id IN (
-         SELECT id FROM rc_contacts WHERE agent_id = $1 AND NOT unlocked AND result IS NOT NULL
-         ORDER BY ${CATEGORY_PRIORITY}, created_at LIMIT $2)`,
+      `INSERT INTO rc_unlocks (agent_id, contact_id)
+         SELECT $1, c.id FROM rc_contacts c
+         WHERE c.result IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id)
+         ORDER BY ${CATEGORY_PRIORITY.replace(/result/g, "c.result")}, c.created_at LIMIT $2
+       ON CONFLICT DO NOTHING`,
       [agentId, missing],
     );
   });

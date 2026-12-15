@@ -169,7 +169,7 @@ export default function AdminAgent({ id }: { id: string }) {
         </div>
 
         <section className="card" style={{ marginTop: 16 }}>
-          <h2>Ajouter des contacts</h2>
+          <h2>Ajouter au carnet partagé</h2>
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === "paste"} onClick={() => setTab("paste")}>Saisie / coller</button>
             <button role="tab" aria-selected={tab === "file"} onClick={() => setTab("file")}>Fichier</button>
@@ -194,7 +194,7 @@ export default function AdminAgent({ id }: { id: string }) {
 
         <section className="card">
           <div className="row" style={{ marginBottom: 12 }}>
-            <h2 style={{ margin: 0 }}>Contacts ({d.contacts.length})</h2>
+            <h2 style={{ margin: 0 }}>Carnet partagé ({d.contacts.length})</h2>
             <span className="spacer" />
             <button className="btn ghost" disabled={Boolean(busy) || !pendingIds.length} onClick={() => void classify(pendingIds, false, "Classement des nouveaux contacts")}>Classer les nouveaux ({pendingIds.length})</button>
             <button className="btn ghost" disabled={Boolean(busy) || !d.contacts.length} onClick={() => { if (confirm("Rafraîchir tous les statuts ? (consomme le quota API)")) void classify(d.contacts.map((c) => c.id), true, "Rafraîchissement des statuts"); }}>Rafraîchir tout</button>

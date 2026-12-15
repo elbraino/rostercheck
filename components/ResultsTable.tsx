@@ -267,7 +267,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelec
           </div>
           {x.transfermarktUrl
             ? <a className="tm-btn" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer" onClick={() => onTrack?.("transfermarkt", r.id)}>Transfermarkt <span aria-hidden="true">↗</span></a>
-            : x.altProfile && <a className="tm-btn alt" href={x.altProfile.url} target="_blank" rel="noopener noreferrer" title="Pas de fiche Transfermarkt : meilleure fiche disponible" onClick={() => onTrack?.("transfermarkt", r.id, x.altProfile!.source)}>{x.altProfile.source} <span aria-hidden="true">↗</span></a>}
+            : x.altProfile && x.category === "tm_profile" && /^(Élevée|Bonne)/.test(x.confidenceLabel ?? "") && <a className="tm-btn alt" href={x.altProfile.url} target="_blank" rel="noopener noreferrer" title="Pas de fiche Transfermarkt : meilleure fiche disponible" onClick={() => onTrack?.("transfermarkt", r.id, x.altProfile!.source)}>{x.altProfile.source} <span aria-hidden="true">↗</span></a>}
         </div>
 
         {profile && (
@@ -277,8 +277,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelec
           </div>
         )}
         {!profile && x.category === "not_found" && (
-          <div className="cstatus muted-text">Pas de fiche identifiée · <a href={`https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(r.name)}`} target="_blank" rel="noopener noreferrer">Transfermarkt ↗</a>
-          </div>
+          <div className="cstatus muted-text">Pas de fiche identifiée</div>
         )}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
 
@@ -288,7 +287,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, selected, onSelec
             <ul>
               {x.candidates.map((c, i) => (
                 <li key={i}>
-                  {c.transfermarktUrl || c.altProfile ? <a href={c.transfermarktUrl ?? c.altProfile!.url} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
+                  {c.transfermarktUrl ? <a href={c.transfermarktUrl} target="_blank" rel="noopener noreferrer">{c.name}</a> : c.name}
                   <span className="muted-text">{c.birthDate ? ` · ${c.birthDate.slice(0, 4)}` : ""}{c.club ? ` · ${c.club}` : ""}</span>
                   {r.onPick && <> <button className="link-btn" onClick={() => r.onPick!(c)}>C'est lui</button></>}
                 </li>

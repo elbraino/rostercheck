@@ -306,3 +306,7 @@ tr.is-sel td { background: var(--pitch-2); }
 .vbtn { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 2px 10px; font-size: 12px; color: var(--ink-2); }
 .vbtn:hover { border-color: var(--pitch); color: var(--pitch); }
 .vbtn.no:hover { border-color: var(--red); color: var(--red); }
+.cl-row { align-items: flex-start; flex-wrap: nowrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.cl-row > input { margin-top: 4px; }
+.cl-line { flex: 1; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.cl-row .cl-line { border: 0; padding: 0; }

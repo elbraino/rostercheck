@@ -10,7 +10,7 @@ type _AgentItem = { id: string; name: string; email: string | null; token: strin
 
 export function AdminTopbar({ title }: { title?: string }) {
   const path = usePathname();
-  const nav = [{ href: "/admin", label: "Utilisateurs" }, { href: "/admin/carnet", label: "Carnet partagé" }];
+  const nav = [{ href: "/admin", label: "Utilisateurs" }, { href: "/admin/carnet", label: "Carnet partagé" }, { href: "/admin/nettoyage", label: "Nettoyage" }];
   return (
     <header className="topbar">
       <div className="topbar-inner">

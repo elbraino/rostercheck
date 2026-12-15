@@ -42,6 +42,7 @@ export type TableRow = {
   enrichment?: import("@/lib/types").Enrichment | null;
   representation?: import("@/lib/types").Representation | null;
   verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
+  masked?: { phones: string[]; emails: string[] } | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -83,6 +84,7 @@ function initials(name: string) {
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
 export type TrackFn = (kind: "call" | "whatsapp" | "email" | "transfermarkt", contactId: string, detail?: string) => void;
+export type RevealFn = (contactId: string) => Promise<void>;
 export type VerifyFn = (contactId: string, ok: boolean) => Promise<void>;
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
 export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note" | "agent"; value: string }>) => Promise<void>;
@@ -109,7 +111,7 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 }
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
+export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, onReveal, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
@@ -147,7 +149,7 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
         </div>
       ) : <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>}
       {shown.length ? <ul className="cards">{shown.map((r) => (
-        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack} onVerify={onVerify}
+        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack} onVerify={onVerify} onReveal={onReveal}
           selected={bulk ? sel.has(r.id) : undefined}
           onSelect={bulk ? () => setSel((x) => { const n = new Set(x); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; }) : undefined} />
       ))}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
@@ -171,7 +173,22 @@ function ReportLink({ onReport, id, phone }: { onReport: ReportFn; id: string; p
   );
 }
 
-function Reach({ r, onReport, onTrack }: { r: TableRow; onReport?: ReportFn; onTrack?: TrackFn }) {
+function Masked({ r, onReveal }: { r: TableRow; onReveal: RevealFn }) {
+  const [state, setState] = useState<"idle" | "busy" | string>("idle");
+  const m = r.masked!;
+  return (
+    <div className="reach">
+      {[...m.phones, ...m.emails].map((x, i) => <span key={i} className="reach-link masked">{x}</span>)}
+      <button className="wa reveal" disabled={state === "busy"} onClick={async () => { setState("busy"); try { await onReveal(r.id); setState("idle"); } catch (e) { setState(e instanceof Error ? e.message : "Indisponible"); } }}>
+        {state === "busy" ? "…" : "Afficher le numéro"}
+      </button>
+      {state !== "idle" && state !== "busy" && <span className="warn" style={{ margin: 0 }}>{state}</span>}
+    </div>
+  );
+}
+
+function Reach({ r, onReport, onTrack, onReveal }: { r: TableRow; onReport?: ReportFn; onTrack?: TrackFn; onReveal?: RevealFn }) {
+  if (!r.phones?.length && !r.emails?.length && r.masked && (r.masked.phones.length || r.masked.emails.length) && onReveal) return <Masked r={r} onReveal={onReveal} />;
   if (!r.phones?.length && !r.emails?.length) return null;
   return (
     <div className="reach">
@@ -251,7 +268,7 @@ function VerifyBar({ r, onVerify }: { r: TableRow; onVerify?: VerifyFn }) {
   );
 }
 
-function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; selected?: boolean; onSelect?: () => void }) {
+function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onReveal, selected, onSelect }: { r: TableRow; admin: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; selected?: boolean; onSelect?: () => void }) {
   const pick = onSelect ? <input className="csel" type="checkbox" checked={Boolean(selected)} onChange={onSelect} aria-label={`Sélectionner ${r.name}`} /> : null;
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
@@ -324,7 +341,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, selecte
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <RepLine r={r} onSuggest={onSuggest} />
-        <Reach r={r} onReport={onReport} onTrack={onTrack} />
+        <Reach r={r} onReport={onReport} onTrack={onTrack} onReveal={onReveal} />
         {onSuggest && <div className="suggest"><SuggestLink r={r} onSuggest={onSuggest} /></div>}
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
         {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}

@@ -124,6 +124,18 @@ CREATE TABLE IF NOT EXISTS rc_events (
 CREATE INDEX IF NOT EXISTS rc_events_agent ON rc_events (agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS rc_events_time ON rc_events (created_at DESC);
 
+CREATE TABLE IF NOT EXISTS rc_devices (
+  id          uuid PRIMARY KEY,
+  agent_id    uuid NOT NULL REFERENCES rc_agents(id) ON DELETE CASCADE,
+  device_hash text NOT NULL,
+  label       text,
+  ip          text,
+  status      text NOT NULL DEFAULT 'ok' CHECK (status IN ('ok','pending','blocked')),
+  first_seen  timestamptz NOT NULL DEFAULT now(),
+  last_seen   timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (agent_id, device_hash)
+);
+
 CREATE TABLE IF NOT EXISTS rc_codes (
   id          uuid PRIMARY KEY,
   code_hash   text UNIQUE NOT NULL,

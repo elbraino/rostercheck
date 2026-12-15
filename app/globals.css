@@ -310,3 +310,6 @@ tr.is-sel td { background: var(--pitch-2); }
 .cl-row > input { margin-top: 4px; }
 .cl-line { flex: 1; display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--line); }
 .cl-row .cl-line { border: 0; padding: 0; }
+.watermark { position: fixed; inset: 0; pointer-events: none; z-index: 50; background-repeat: repeat; }
+.reach-link.masked { color: var(--muted); letter-spacing: .03em; }
+.wa.reveal { border: 0; cursor: pointer; background: var(--ink); }

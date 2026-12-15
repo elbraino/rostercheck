@@ -14,18 +14,26 @@ function planText(v: AgentView): React.ReactNode {
   return <><span className="hide-sm">{p.plan === "trial" ? "Essai gratuit · " : "Pack · "}</span><b>{p.visible}</b> / {p.total} contacts</>;
 }
 
+/** Faint, repeated name of the user over the page: a screenshot that leaks says who it came from. */
+function Watermark({ text }: { text: string }) {
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='180'><text x='0' y='100' transform='rotate(-24 160 90)' font-family='sans-serif' font-size='15' fill='%230f1d17' fill-opacity='0.06'>${text.replace(/[<>&'"]/g, "")}</text></svg>`;
+  return <div aria-hidden="true" className="watermark" style={{ backgroundImage: `url("data:image/svg+xml;utf8,${svg}")` }} />;
+}
+
 export default function AgentPortal({ token }: { token: string }) {
   const [view, setView] = useState<AgentView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [revealed, setRevealed] = useState<Record<string, { phones: string[]; emails: string[] }>>({});
+  const [errCode, setErrCode] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/agent/${encodeURIComponent(token)}`, { cache: "no-store" });
       const d = await res.json();
-      if (!res.ok) throw new Error(d.error ?? "Erreur");
+      if (!res.ok) { setErrCode(res.status); throw new Error(d.error ?? "Erreur"); }
       setView(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Service indisponible.");
@@ -52,11 +60,12 @@ export default function AgentPortal({ token }: { token: string }) {
   }, [code, token, load]);
 
   const rows: TableRow[] = useMemo(
-    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: c.phones, emails: c.emails, result: c.result, enrichment: c.enrichment, representation: c.representation, verified: c.verified, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
-    [view],
+    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: revealed[c.id]?.phones ?? [], emails: revealed[c.id]?.emails ?? [], masked: c.masked ?? null, result: c.result, enrichment: c.enrichment, representation: c.representation, verified: c.verified, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
+    [view, revealed],
   );
   const lockedCount = rows.filter((r) => r.state === "locked").length;
 
+  if (error && errCode === 403) return <main className="wrap"><div className="card"><h2>Appareil non autorisé</h2><p className="sub">{error}</p></div></main>;
   if (error) return <main className="wrap"><div className="card"><h2>Lien invalide ou expiré</h2><p className="sub">{error} Contactez votre interlocuteur pour obtenir un nouveau lien.</p></div></main>;
 
   return (
@@ -94,7 +103,13 @@ export default function AgentPortal({ token }: { token: string }) {
             <p className="sub">Votre carnet est en cours de préparation. Revenez un peu plus tard.</p>
           ) : (
             <>
-              <ContactBrowser rows={rows} onVerify={async (contactId, isOk) => {
+              <Watermark text={`${view.agent.name} · ${new Date().toLocaleDateString("fr-FR")}`} />
+              <ContactBrowser rows={rows} onReveal={async (contactId) => {
+                const res = await fetch(`/api/agent/${encodeURIComponent(token)}/reveal`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId }) });
+                const d = await res.json();
+                if (!res.ok) throw new Error(d.error ?? "Indisponible");
+                setRevealed((x) => ({ ...x, [contactId]: { phones: d.phones, emails: d.emails } }));
+              }} onVerify={async (contactId, isOk) => {
                 const res = await fetch(`/api/agent/${encodeURIComponent(token)}/verify`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, ok: isOk }) });
                 if (!res.ok) throw new Error("verify failed");
                 const d = await res.json();

@@ -7,11 +7,11 @@ type Ev = { id: number; kind: string; detail: string | null; ip: string | null; 
 type Stat = { kind: string; n: number; users: number };
 
 export const EVENT_LABEL: Record<string, string> = {
-  view: "Visite", call: "Appel", whatsapp: "WhatsApp", email: "E-mail", transfermarkt: "Fiche Transfermarkt",
+  view: "Visite", reveal: "Numéro affiché", reveal_blocked: "Limite de numéros atteinte", device_new: "Nouvel appareil", device_pending: "Appareil en attente", call: "Appel", whatsapp: "WhatsApp", email: "E-mail", transfermarkt: "Fiche Transfermarkt",
   redeem_ok: "Code activé", redeem_fail: "Code refusé", report: "Numéro signalé", suggest: "Correction proposée", invalid_link: "Lien invalide",
 };
-const ICON: Record<string, string> = { view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔" };
-const FILTERS = ["", "view", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link"];
+const ICON: Record<string, string> = { reveal: "🔢", reveal_blocked: "⛔", device_new: "📱", device_pending: "⏳", view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔" };
+const FILTERS = ["", "reveal", "reveal_blocked", "device_pending", "view", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link"];
 
 /** Activity log: who opened the portal, which contacts were called / messaged, codes, reports. */
 export function Activity({ agentId, title = "Activité", limit = 100 }: { agentId?: string; title?: string; limit?: number }) {

@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { checkDevice, deviceRefusal } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
@@ -19,6 +20,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const [a] = await q<{ id: string; n: number }>(
     "SELECT a.id, (SELECT COUNT(*)::int FROM rc_events e WHERE e.agent_id = a.id AND e.created_at > now() - interval '1 minute') AS n FROM rc_agents a WHERE a.token = $1", [token]);
   if (!a) return jsonError("Lien invalide.", 404);
+  const dev = await checkDevice(req, a.id);
+  if (dev.status !== "ok") return deviceRefusal(dev);
   if (a.n > 60) return ok({ ok: true });
   await logEvent(req, a.id, b.kind as "call", b.contactId, typeof b.detail === "string" ? b.detail.slice(0, 80) : null);
   return ok({ ok: true });

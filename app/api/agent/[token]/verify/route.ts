@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
 import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { checkDevice, deviceRefusal } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
 import { applyVerification } from "@/lib/verify";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
@@ -20,6 +21,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const [agent] = await q<{ id: string; name: string; full: boolean; team: boolean; trusted: boolean }>(
     "SELECT id, name, COALESCE(full_until > now(), false) AS full, team, trusted FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
+  const dev = await checkDevice(req, agent.id);
+  if (dev.status !== "ok") return deviceRefusal(dev);
   const [c] = await q<{ id: string; qid: string | null }>(
     `SELECT c.id, c.result->>'wikidataId' AS qid FROM rc_contacts c WHERE c.id = $1
        AND ($4::boolean OR (NOT c.private AND ($3::boolean OR EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id))))`,

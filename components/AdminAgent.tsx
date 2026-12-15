@@ -3,6 +3,35 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AgentPlan } from "@/lib/types";
 import { Activity } from "./Activity";
+
+type Device = { id: string; label: string | null; ip: string | null; status: "ok" | "pending" | "blocked"; firstSeen: string; lastSeen: string };
+
+function Devices({ id }: { id: string }) {
+  const [d, setD] = useState<{ devices: Device[]; max: number } | null>(null);
+  const load = useCallback(async () => setD(await api(`/api/admin/agents/${id}/devices`)), [id]);
+  useEffect(() => { void load(); }, [load]);
+  const act = async (deviceId: string, body: Record<string, unknown>) => { await api(`/api/admin/agents/${id}/devices`, { method: "PATCH", json: { deviceId, ...body } }); await load(); };
+  if (!d) return null;
+  const okN = d.devices.filter((x) => x.status === "ok").length;
+  return (
+    <section className="card">
+      <h2>Appareils <span className="sub" style={{ fontWeight: 400 }}>({okN} / {d.max} autorisés · au-delà, chaque nouvel appareil attend votre validation)</span></h2>
+      {d.devices.length === 0 ? <p className="sub">Lien pas encore ouvert.</p> : (
+        <ul className="cands">
+          {d.devices.map((x) => (
+            <li key={x.id}>
+              <b>{x.label ?? "Appareil"}</b> <span className="sub mono">{x.ip ?? ""} · 1re fois {new Date(x.firstSeen).toLocaleDateString("fr-FR")} · dernière {new Date(x.lastSeen).toLocaleString("fr-FR")}</span>{" "}
+              {x.status === "ok" ? <span className="vbadge ok">autorisé</span> : x.status === "pending" ? <span className="vbadge q">en attente</span> : <span className="vbadge q">bloqué</span>}{" "}
+              {x.status !== "ok" && <button className="link-btn" onClick={() => void act(x.id, { status: "ok" })}>Autoriser</button>}{" "}
+              {x.status !== "blocked" && <button className="link-btn danger" onClick={() => void act(x.id, { status: "blocked" })}>Bloquer</button>}{" "}
+              <button className="link-btn" onClick={() => void act(x.id, { remove: true })}>Oublier</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 import { api } from "./adminApi";
 import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome";
 
@@ -91,6 +120,8 @@ export default function AdminAgent({ id }: { id: string }) {
             {d.agent.unlocked ? ` ${d.agent.unlocked} contact(s) déjà ouverts pour cet utilisateur.` : ""}
           </p>
         </section>
+
+        <Devices id={id} />
 
         <Activity agentId={id} title="Activité de l'utilisateur" limit={150} />
 

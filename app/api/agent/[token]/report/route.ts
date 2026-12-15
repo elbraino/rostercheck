@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
 import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { checkDevice, deviceRefusal } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if (!b?.contactId || !isUuid(b.contactId) || typeof b.phone !== "string") return jsonError("Requête invalide.", 400);
   const [agent] = await q<{ id: string; full: boolean; team: boolean; trusted: boolean }>("SELECT id, COALESCE(full_until > now(), false) AS full, team, trusted FROM rc_agents WHERE token = $1", [token]);
   if (!agent) return jsonError("Lien invalide.", 404);
+  const dev = await checkDevice(req, agent.id);
+  if (dev.status !== "ok") return deviceRefusal(dev);
   const recent = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_reports WHERE agent_id = $1 AND created_at > now() - interval '1 hour'", [agent.id]);
   if ((recent[0]?.n ?? 0) >= 30) return jsonError("Trop de signalements. Réessayez plus tard.", 429);
   // Only numbers this agent can actually see.

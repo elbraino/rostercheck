@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { q } from "./db";
 
-export type EventKind = "view" | "redeem_ok" | "redeem_fail" | "call" | "whatsapp" | "email" | "transfermarkt" | "report" | "suggest" | "invalid_link";
+export type EventKind = "reveal" | "reveal_blocked" | "device_new" | "device_pending" | "view" | "redeem_ok" | "redeem_fail" | "call" | "whatsapp" | "email" | "transfermarkt" | "report" | "suggest" | "invalid_link";
 
 /** Truncated IP (IPv4 /24, IPv6 /48) and a short device label: enough to spot sharing, not to track people. */
-function client(req: NextRequest): { ip: string | null; ua: string | null } {
+export function client(req: NextRequest): { ip: string | null; ua: string | null } {
   const raw = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "";
   let ip: string | null = null;
   if (/^\d+\.\d+\.\d+\.\d+$/.test(raw)) ip = raw.split(".").slice(0, 3).join(".") + ".0";

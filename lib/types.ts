@@ -92,6 +92,8 @@ export type AgentContactView = {
   enrichment?: Enrichment | null;
   representation?: Representation | null;
   verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
+  /** Masked numbers / e-mails; the real ones are fetched one contact at a time. */
+  masked?: { phones: string[]; emails: string[] } | null;
 };
 
 /** Who represents a player, from public sources (Transfermarkt, agency site). Business contacts only. */

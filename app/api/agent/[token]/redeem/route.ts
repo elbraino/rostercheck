@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { redeem, RedeemError, validToken } from "@/lib/access";
 import { q } from "@/lib/db";
+import { checkDevice, deviceRefusal } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
 import { jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
@@ -17,6 +18,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   try {
     const [agent] = await q<{ id: string }>("SELECT id FROM rc_agents WHERE token = $1", [token]);
     if (!agent) return jsonError("Lien invalide.", 404);
+  const dev = await checkDevice(req, agent.id);
+  if (dev.status !== "ok") return deviceRefusal(dev);
     try { await redeem(agent.id, code); } catch (e) { await logEvent(req, agent.id, "redeem_fail", null, e instanceof Error ? e.message : null); throw e; }
     await logEvent(req, agent.id, "redeem_ok", null, `…${code.slice(-4)}`);
     return ok({ ok: true });

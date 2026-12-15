@@ -3,6 +3,10 @@ import type { ContactRow } from "./contacts";
 import { q } from "./db";
 import type { AgentView } from "./types";
 
+/** "+33 6 •• •• •• 12": enough to recognise a number, not to use it. Full numbers come from /reveal, logged and rate-limited. */
+export const maskPhone = (p: string) => { const d = p.replace(/[^\d+]/g, ""); return d.length > 6 ? `${d.slice(0, d.startsWith("+") ? 4 : 3)} •• •• •• ${d.slice(-2)}` : "•• ••"; };
+const maskEmail = (e: string) => { const [u, dom] = e.split("@"); return `${u.slice(0, 1)}•••@${dom ?? ""}`; };
+
 export async function loadAgentView(token: string): Promise<AgentView | null> {
   const [agent] = await q<{ id: string; name: string; quota_extra: number; full_until: Date | null; team: boolean }>(
     "UPDATE rc_agents SET last_view_at = now() WHERE token = $1 RETURNING id, name, quota_extra, full_until, team",
@@ -25,7 +29,7 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
     salesContact: process.env.SALES_CONTACT ?? null,
     contacts: rows.map((r) => {
       const open = plan.plan === "full" || plan.plan === "team" || r.unlocked;
-      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: open ? r.phones : [], emails: open ? r.emails : [], locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null };
+      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: [], emails: [], masked: open ? { phones: r.phones.map(maskPhone), emails: r.emails.map(maskEmail) } : null, locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null };
     }),
   };
 }

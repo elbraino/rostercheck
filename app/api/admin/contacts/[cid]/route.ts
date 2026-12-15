@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { classifyAndStore, type ContactRow } from "@/lib/contacts";
 import { q } from "@/lib/db";
+import { cleanEmails, cleanPhones } from "@/lib/contactInfo";
 import { guardAdmin, isUuid, jsonError, ok, readJson } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -9,13 +10,13 @@ export const maxDuration = 30;
 
 type Ctx = { params: Promise<{ cid: string }> };
 
-/** Edit a contact (hints, or pin the right player among homonyms), then re-classify it. */
+/** Edit a contact (hints, pin among homonyms → re-classify; phones/e-mails → replaced as given). */
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   const denied = guardAdmin(req);
   if (denied) return denied;
   const { cid } = await params;
   if (!isUuid(cid)) return jsonError("Introuvable.", 404);
-  const b = await readJson<{ name?: string; birthYear?: number | null; club?: string | null; pinWikidataId?: string | null; pinApiFootballId?: number | null }>(req);
+  const b = await readJson<{ name?: string; birthYear?: number | null; club?: string | null; pinWikidataId?: string | null; pinApiFootballId?: number | null; phones?: string[]; emails?: string[] }>(req);
   if (!b) return jsonError("Requête invalide.", 400);
   const sets: string[] = [];
   const vals: unknown[] = [cid];
@@ -28,9 +29,13 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
     add("pin_wikidata", b.pinWikidataId);
   }
   if (b.pinApiFootballId !== undefined) add("pin_af", b.pinApiFootballId ? Number(b.pinApiFootballId) : null);
+  const identityChanged = sets.length > 0;
+  if (Array.isArray(b.phones)) add("phones", cleanPhones(b.phones));
+  if (Array.isArray(b.emails)) add("emails", cleanEmails(b.emails));
   if (!sets.length) return jsonError("Rien à modifier.", 400);
   const [row] = await q<ContactRow>(`UPDATE rc_contacts SET ${sets.join(", ")} WHERE id = $1 RETURNING *`, vals);
   if (!row) return jsonError("Introuvable.", 404);
+  if (!identityChanged) return ok({ ok: true, phones: row.phones, emails: row.emails });
   const res = await classifyAndStore([row], true);
   const [fresh] = await q<ContactRow>("SELECT * FROM rc_contacts WHERE id = $1", [cid]);
   return ok({ ...res, result: fresh.result, lastError: fresh.last_error });

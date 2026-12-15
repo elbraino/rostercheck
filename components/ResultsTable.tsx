@@ -253,7 +253,10 @@ function ContactCard({ r, admin, onReport, onSuggest, selected, onSelect }: { r:
   return (
     <li className={`ccard${selected ? " is-sel" : ""}`}>
       {pick}
-      <div className={`avatar p-${profile ?? "none"}`}>{initials(identified ?? r.name)}</div>
+      <div className={`avatar p-${profile ?? "none"}`}>
+        {initials(identified ?? r.name)}
+        {x.photo && <img src={x.photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+      </div>
       <div className="cbody">
         <div className="ctop">
           <div className="cid">

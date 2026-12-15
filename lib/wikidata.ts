@@ -25,11 +25,29 @@ export type WikidataPerson = {
   nationality: string | null;
   positions: string[];
   spells: Spell[];
+  /** Wikimedia Commons portrait (P18), as a small thumbnail URL. */
+  image: string | null;
 };
 
 type Binding = Record<string, { value: string } | undefined>;
 const lit = (s: string) => '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/[\r\n]/g, " ") + '"';
 const qidOf = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+
+/** Commons file URL (Special:FilePath/…) → 128 px thumbnail served by Wikimedia. */
+export const commonsThumb = (url: string) => url.replace(/^http:/, "https:") + (url.includes("?") ? "&" : "?") + "width=128";
+
+/** QID → portrait thumbnail, for backfilling existing results. */
+export async function imagesFor(qids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < qids.length; i += 200) {
+    const vals = qids.slice(i, i + 200).map((q) => "wd:" + q).join(" ");
+    for (const r of await sparql(`SELECT ?item ?img WHERE { VALUES ?item { ${vals} } ?item wdt:P18 ?img }`)) {
+      const q = qidOf(r.item!.value);
+      if (r.img?.value && !out.has(q)) out.set(q, commonsThumb(r.img.value));
+    }
+  }
+  return out;
+}
 
 export const tmPlayerUrl = (id: string) => `https://www.transfermarkt.com/-/profil/spieler/${encodeURIComponent(id)}`;
 export const tmManagerUrl = (id: string) => `https://www.transfermarkt.com/-/profil/trainer/${encodeURIComponent(id)}`;
@@ -79,11 +97,11 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   }
   const vals = qids.map((q) => "wd:" + q).join(" ");
   const [core, names, spells] = await Promise.all([
-    sparql(`SELECT ?item ?label ?desc ?tmp ?tmm ?dob ?dod ?natLabel ?posLabel WHERE { VALUES ?item { ${vals} }
+    sparql(`SELECT ?item ?label ?desc ?tmp ?tmm ?dob ?dod ?img ?natLabel ?posLabel WHERE { VALUES ?item { ${vals} }
       OPTIONAL { ?item rdfs:label ?label FILTER(LANG(?label) IN ("en","mul")) }
       OPTIONAL { ?item schema:description ?desc FILTER(LANG(?desc)="en") }
       OPTIONAL { ?item wdt:P2446 ?tmp } OPTIONAL { ?item wdt:P2447 ?tmm }
-      OPTIONAL { ?item wdt:P569 ?dob } OPTIONAL { ?item wdt:P570 ?dod }
+      OPTIONAL { ?item wdt:P569 ?dob } OPTIONAL { ?item wdt:P570 ?dod } OPTIONAL { ?item wdt:P18 ?img }
       OPTIONAL { ?item wdt:P1532 ?nat } OPTIONAL { ?item wdt:P413 ?pos }
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es". ?nat rdfs:label ?natLabel. ?pos rdfs:label ?posLabel. } }`),
     sparql(`SELECT ?item ?n WHERE { VALUES ?item { ${vals} } { ?item rdfs:label ?n } UNION { ?item skos:altLabel ?n }
@@ -100,7 +118,7 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   const people = new Map<string, WikidataPerson>();
   const get = (q: string) => {
     let p = people.get(q);
-    if (!p) people.set(q, (p = { wikidataId: q, label: q, names: [], description: null, tmPlayerId: null, tmManagerId: null, birthDate: null, deathDate: null, nationality: null, positions: [], spells: [] }));
+    if (!p) people.set(q, (p = { wikidataId: q, label: q, names: [], description: null, tmPlayerId: null, tmManagerId: null, birthDate: null, deathDate: null, nationality: null, positions: [], spells: [], image: null }));
     return p;
   };
   for (const r of core) {
@@ -111,6 +129,7 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
     p.tmManagerId ??= r.tmm?.value ?? null;
     if (r.dob?.value) p.birthDate = r.dob.value.slice(0, 10);
     if (r.dod?.value) p.deathDate = r.dod.value.slice(0, 10);
+    if (r.img?.value && !p.image) p.image = commonsThumb(r.img.value);
     p.nationality ??= r.natLabel?.value ?? null;
     if (r.posLabel?.value && !p.positions.includes(r.posLabel.value)) p.positions.push(r.posLabel.value);
   }

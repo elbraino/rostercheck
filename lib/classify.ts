@@ -188,7 +188,7 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       since: afStatus ? null : coachNow ? coachNow.since : st.since,
       lastTransfer: afStatus?.lastTransfer ?? null,
       injured: afStatus?.injured ?? null,
-      photo: af?.photo ?? null,
+      photo: p.image ?? af?.photo ?? null,
       sources,
       statusCheckedAt: nowIso,
       note: afStatus || coachNow ? null : "Statut issu de Wikidata : vérifier sur la fiche Transfermarkt (retard possible).",

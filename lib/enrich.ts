@@ -60,7 +60,8 @@ export async function enrichContact(c: ContactRow): Promise<EnrichProposal> {
       body: JSON.stringify({
         model,
         temperature: 0.1,
-        max_tokens: 700,
+        max_tokens: 4000,
+        response_format: { type: "json_object" },
         web_search: { depth: process.env.OSINT_SEARCH_DEPTH === "deep" ? "deep" : "standard", max_results: 5 },
         messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }],
       }),

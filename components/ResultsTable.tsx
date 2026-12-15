@@ -396,7 +396,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {profile && (
           <div className="cstatus">
             <span className={`dot p-${profile}`} aria-hidden="true" />
-            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}<Fresh x={x} /></span>
+            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}{admin && <Fresh x={x} />}</span>
           </div>
         )}
         {!profile && x.category === "not_found" && (

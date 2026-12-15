@@ -12,7 +12,7 @@ const NATIONAL = "wd:Q6979593 wd:Q1194951 wd:Q23759293 wd:Q23904673 wd:Q26887310
 /** Wikidata "unknown value" dates come back as genid URIs: treat them as absent. */
 const isoDate = (v?: string) => (v && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
-export type Spell = { kind: "player" | "coach" | "employer" | "position"; team: string; start: string | null; end: string | null; national: boolean };
+export type Spell = { kind: "player" | "coach" | "employer" | "position"; team: string; start: string | null; end: string | null; national: boolean; country?: string | null; league?: string | null };
 export type WikidataPerson = {
   wikidataId: string;
   label: string;
@@ -111,14 +111,15 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
       SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es". ?nat rdfs:label ?natLabel. ?pos rdfs:label ?posLabel. } }`),
     sparql(`SELECT ?item ?n WHERE { VALUES ?item { ${vals} } { ?item rdfs:label ?n } UNION { ?item skos:altLabel ?n }
       FILTER(LANG(?n) IN ("en","fr","de","es","it","pt","tr","nl","mul","pl","ro","sv","da","hr","cs","hu")) }`),
-    sparql(`SELECT ?item ?kind ?teamLabel ?start ?end ?nat WHERE { VALUES ?item { ${vals} }
+    sparql(`SELECT ?item ?kind ?teamLabel ?start ?end ?nat ?ctryLabel ?leagueLabel WHERE { VALUES ?item { ${vals} }
       { ?item p:P54 ?st . ?st ps:P54 ?team . BIND("player" AS ?kind) }
       UNION { ?item p:P6087 ?st . ?st ps:P6087 ?team . BIND("coach" AS ?kind) }
       UNION { ?item p:P108 ?st . ?st ps:P108 ?team . BIND("employer" AS ?kind) }
       UNION { ?item p:P39 ?st . ?st pq:P642|pq:P2389 ?team . BIND("position" AS ?kind) }
       OPTIONAL { ?st pq:P580 ?start } OPTIONAL { ?st pq:P582 ?end }
       BIND(EXISTS { ?team wdt:P31 ?t . VALUES ?t { ${NATIONAL} } } AS ?nat)
-      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es,it,pt,tr". ?team rdfs:label ?teamLabel. } }`),
+      OPTIONAL { FILTER(!BOUND(?end)) ?team wdt:P17 ?ctry } OPTIONAL { FILTER(!BOUND(?end)) ?team wdt:P118 ?league }
+      SERVICE wikibase:label { bd:serviceParam wikibase:language "en,fr,de,es,it,pt,tr". ?team rdfs:label ?teamLabel. ?ctry rdfs:label ?ctryLabel. ?league rdfs:label ?leagueLabel. } }`),
   ]);
   const people = new Map<string, WikidataPerson>();
   const get = (q: string) => {
@@ -151,10 +152,15 @@ export async function getPeople(qids: string[]): Promise<WikidataPerson[]> {
   for (const r of spells) {
     const team = r.teamLabel?.value;
     if (!team || /^Q\d+$/.test(team)) continue;
-    get(qidOf(r.item!.value)).spells.push({
+    const person = get(qidOf(r.item!.value));
+    const dup = person.spells.find((x) => x.kind === r.kind!.value && x.team === team && x.start === isoDate(r.start?.value) && x.end === isoDate(r.end?.value));
+    if (dup) { dup.country ??= r.ctryLabel?.value && !/^Q\d+$/.test(r.ctryLabel.value) ? r.ctryLabel.value : null; dup.league ??= r.leagueLabel?.value && !/^Q\d+$/.test(r.leagueLabel.value) ? r.leagueLabel.value : null; continue; }
+    person.spells.push({
       kind: r.kind!.value as Spell["kind"], team,
       start: isoDate(r.start?.value), end: isoDate(r.end?.value),
       national: r.nat?.value === "true",
+      country: r.ctryLabel?.value && !/^Q\d+$/.test(r.ctryLabel.value) ? r.ctryLabel.value : null,
+      league: r.leagueLabel?.value && !/^Q\d+$/.test(r.leagueLabel.value) ? r.leagueLabel.value : null,
     });
   }
   for (const p of people.values()) if (!p.names.length) p.names.push(p.label);

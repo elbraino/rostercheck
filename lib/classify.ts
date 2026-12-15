@@ -54,19 +54,19 @@ export function teamHits(p: WikidataPerson, hint: string): string[] {
 }
 
 /** Current status from career spells. National-team spells count for coaches, not for players. */
-export function statusOf(p: WikidataPerson, now: Date): { text: string; club: string | null; since: string | null; profile: Profile } {
+export function statusOf(p: WikidataPerson, now: Date): { text: string; club: string | null; since: string | null; profile: Profile; country?: string | null; league?: string | null } {
   if (p.deathDate) return { text: `Décédé (${yr(p.deathDate)})`, club: null, since: null, profile: "deceased" };
   const age = ageOf(p.birthDate, now);
   const youth = (s: Spell) => /\bU-?\d\d\b|under-\d\d|olympic/i.test(s.team);
   const sp = p.spells.filter((s) => (s.kind !== "player" || !s.national) && !(s.kind === "player" && youth(s)));
   const open = (k: Spell["kind"]) => sp.filter((s) => s.kind === k && !s.end).sort((a, b) => (b.start ?? "").localeCompare(a.start ?? ""));
   const [oc, opos, oe, op] = [open("coach"), open("position"), open("employer"), open("player")];
-  if (oc[0]) return { text: `Entraîneur – ${oc[0].team}`, club: oc[0].team, since: yr(oc[0].start), profile: "coach" };
+  if (oc[0]) return { text: `Entraîneur – ${oc[0].team}`, club: oc[0].team, since: yr(oc[0].start), profile: "coach", country: oc[0].country, league: oc[0].league };
   const off = opos[0] ?? oe[0];
-  if (off) return { text: `En poste – ${off.team}`, club: off.team, since: yr(off.start), profile: "official" };
+  if (off) return { text: `En poste – ${off.team}`, club: off.team, since: yr(off.start), profile: "official", country: off.country, league: off.league };
   if (op[0] && (age === null || age <= 39)) {
     const stale = op[0].start && Number(op[0].start.slice(0, 4)) < now.getUTCFullYear() - 8;
-    if (!stale) return { text: `Joueur – ${op[0].team}`, club: op[0].team, since: yr(op[0].start), profile: "player" };
+    if (!stale) return { text: `Joueur – ${op[0].team}`, club: op[0].team, since: yr(op[0].start), profile: "player", country: op[0].country, league: op[0].league };
   }
   const ended = sp.filter((s) => s.end).sort((a, b) => (b.end ?? "").localeCompare(a.end ?? ""));
   const last = ended[0] ?? op[0];
@@ -76,6 +76,16 @@ export function statusOf(p: WikidataPerson, now: Date): { text: string; club: st
     return { text: `Dernier poste connu : ${last.team}${y ? ` (${last.end ? "jusqu’en" : "depuis"} ${y})` : ""}`, club: null, since: null, profile: "unknown" };
   }
   return { text: p.description ? `Statut non renseigné (Wikidata : ${p.description})` : "Statut non renseigné", club: null, since: null, profile: "unknown" };
+}
+
+/** Goalkeeper / defender / midfielder / forward, from Wikidata positions or API-Football. */
+export function positionGroup(positions: string[], af?: string | null): "GK" | "DF" | "MF" | "FW" | null {
+  const t = [af ?? "", ...positions].join(" ").toLowerCase();
+  if (/goalkeeper|gardien|portero|torwart/.test(t)) return "GK";
+  if (/attacker|forward|striker|winger|wing\b|centre-forward|second striker|attaquant/.test(t)) return "FW";
+  if (/midfield|wing half|playmaker|regista|milieu/.test(t)) return "MF";
+  if (/defender|back|sweeper|libero|défenseur/.test(t)) return "DF";
+  return null;
 }
 
 function displayName(p: WikidataPerson, contact: string): string {
@@ -193,6 +203,9 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       age: ageOf(p.birthDate, now),
       nationality: p.nationality,
       position: p.positions.slice(0, 2).join(", ") || null,
+      positionGroup: positionGroup(p.positions, af?.position ?? null),
+      clubCountry: afStatus?.currentClub && afStatus.currentClub !== st.club ? p.spells.find((x) => x.team === afStatus!.currentClub)?.country ?? null : st.country ?? null,
+      league: afStatus?.currentClub && afStatus.currentClub !== st.club ? p.spells.find((x) => x.team === afStatus!.currentClub)?.league ?? null : st.league ?? null,
       currentClub: club,
       since: afStatus ? null : coachNow ? coachNow.since : st.since,
       lastTransfer: afStatus?.lastTransfer ?? null,

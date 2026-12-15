@@ -36,6 +36,8 @@ export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactR
   return {
     ...r,
     currentClub: cc.club,
+    clubCountry: cc.club === r.currentClub ? r.clubCountry ?? null : null,
+    league: cc.club === r.currentClub ? r.league ?? null : null,
     since: cc.since ? cc.since.slice(0, 4) : null,
     statusText: `Joueur – ${cc.club}${cc.onLoanFrom ? ` (prêt de ${cc.onLoanFrom})` : ""}`,
     sources: [...(r.sources ?? []).filter((s) => s !== "web"), "web"],

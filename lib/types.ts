@@ -62,6 +62,9 @@ export type ContactResult = {
   age?: number | null;
   nationality?: string | null;
   position?: string | null;
+  positionGroup?: "GK" | "DF" | "MF" | "FW" | null;
+  clubCountry?: string | null;
+  league?: string | null;
   currentClub?: string | null;
   since?: string | null;
   lastTransfer?: { date: string; from: string | null; to: string | null; type: string | null } | null;

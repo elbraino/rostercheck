@@ -55,6 +55,26 @@ const fold = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCa
 const hasTm = (r: TableRow) => r.state === "open" && (r.result?.category === "tm_profile" || r.result?.category === "to_verify");
 const needsCheck = (r: TableRow) => r.state === "open" && (r.result?.category === "to_verify" || r.result?.category === "ambiguous");
 
+type Adv = { pos: "" | "GK" | "DF" | "MF" | "FW"; ageMin: number | null; ageMax: number | null; nat: string; ctry: string; league: string; status: "" | "free" | "injured" | "active" };
+const ADV0: Adv = { pos: "", ageMin: null, ageMax: null, nat: "", ctry: "", league: "", status: "" };
+
+/** Advanced search: only contacts whose data answers the question (unknown = excluded while the filter is on). */
+function matchesAdv(r: TableRow, a: Adv): boolean {
+  const x = r.state === "open" ? r.result : null;
+  if (!x) return false;
+  if (a.pos && x.positionGroup !== a.pos) return false;
+  if (a.ageMin !== null && (x.age ?? -1) < a.ageMin) return false;
+  if (a.ageMax !== null && (x.age ?? 999) > a.ageMax) return false;
+  if (a.nat && x.nationality !== a.nat) return false;
+  if (a.ctry && x.clubCountry !== a.ctry) return false;
+  if (a.league && x.league !== a.league) return false;
+  const st = x.statusText ?? "";
+  if (a.status === "free" && !/^Libre/.test(st)) return false;
+  if (a.status === "injured" && !/bless/i.test(st)) return false;
+  if (a.status === "active" && !(x.profile === "player" && x.currentClub)) return false;
+  return true;
+}
+
 function matches(r: TableRow, f: Filter): boolean {
   switch (f) {
     case "all": return true;
@@ -113,6 +133,17 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
 export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, onReveal, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [adv, setAdv] = useState<Adv>(ADV0);
+  const [showAdv, setShowAdv] = useState(false);
+  const facets = useMemo(() => {
+    const count = (f: (r: TableRow) => string | null | undefined) => {
+      const m = new Map<string, number>();
+      for (const r of rows) { const v = r.state === "open" ? f(r) : null; if (v) m.set(v, (m.get(v) ?? 0) + 1); }
+      return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    };
+    return { nat: count((r) => r.result?.nationality), ctry: count((r) => r.result?.clubCountry), league: count((r) => r.result?.league) };
+  }, [rows]);
+  const advOn = JSON.stringify(adv) !== JSON.stringify(ADV0);
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -122,9 +153,10 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
     const f = fold(q.trim());
     return rows
       .filter((r) => matches(r, filter))
+      .filter((r) => !advOn || matchesAdv(r, adv))
       .filter((r) => !f || fold([r.name, r.label ?? "", ...(r.phones ?? []), ...(r.emails ?? []), r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? ""].join(" ")).includes(f))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
-  }, [rows, filter, q]);
+  }, [rows, filter, q, adv, advOn]);
   const shown = filtered.slice(0, limit);
 
   return (
@@ -133,6 +165,45 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
         <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         <input type="search" placeholder="Nom, club, numéro…" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE); }} aria-label="Chercher" />
       </div>
+      <div className="row" style={{ margin: "-4px 0 10px" }}>
+        <button className="link-btn" onClick={() => setShowAdv(!showAdv)}>{showAdv ? "Masquer" : "Recherche avancée"}{advOn ? " · filtres actifs" : ""}</button>
+        {advOn && <button className="link-btn danger" onClick={() => setAdv(ADV0)}>Réinitialiser</button>}
+      </div>
+      {showAdv && (
+        <div className="advpanel">
+          <label>Poste
+            <select className="field" value={adv.pos} onChange={(e) => setAdv({ ...adv, pos: e.target.value as Adv["pos"] })}>
+              <option value="">Tous</option><option value="GK">Gardien</option><option value="DF">Défenseur</option><option value="MF">Milieu</option><option value="FW">Attaquant</option>
+            </select>
+          </label>
+          <label>Âge
+            <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <input className="field" type="number" min={14} max={60} placeholder="min" value={adv.ageMin ?? ""} onChange={(e) => setAdv({ ...adv, ageMin: e.target.value ? Number(e.target.value) : null })} />
+              <input className="field" type="number" min={14} max={60} placeholder="max" value={adv.ageMax ?? ""} onChange={(e) => setAdv({ ...adv, ageMax: e.target.value ? Number(e.target.value) : null })} />
+            </span>
+          </label>
+          <label>Nationalité
+            <select className="field" value={adv.nat} onChange={(e) => setAdv({ ...adv, nat: e.target.value })}>
+              <option value="">Toutes</option>{facets.nat.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+            </select>
+          </label>
+          <label>Pays du club
+            <select className="field" value={adv.ctry} onChange={(e) => setAdv({ ...adv, ctry: e.target.value })}>
+              <option value="">Tous</option>{facets.ctry.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+            </select>
+          </label>
+          <label>Championnat
+            <select className="field" value={adv.league} onChange={(e) => setAdv({ ...adv, league: e.target.value })}>
+              <option value="">Tous</option>{facets.league.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+            </select>
+          </label>
+          <label>Statut
+            <select className="field" value={adv.status} onChange={(e) => setAdv({ ...adv, status: e.target.value as Adv["status"] })}>
+              <option value="">Tous</option><option value="free">Libres (sans club)</option><option value="injured">Blessés</option><option value="active">En club</option>
+            </select>
+          </label>
+        </div>
+      )}
       <div className="chips" role="toolbar" aria-label="Filtres">
         {FILTERS.filter((f) => f.key === "all" || counts[f.key] > 0).map((f) => (
           <button key={f.key} className="chip" aria-pressed={filter === f.key} onClick={() => { setFilter(f.key); setLimit(PAGE); }}>

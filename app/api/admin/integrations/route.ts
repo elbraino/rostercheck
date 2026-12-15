@@ -1,0 +1,31 @@
+import { type NextRequest } from "next/server";
+import { guardAdmin, ok } from "@/lib/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Which integrations are configured, with quota / balance. Never returns keys. */
+export async function GET(req: NextRequest) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const out: Record<string, unknown> = {};
+  const af = process.env.API_FOOTBALL_KEY;
+  if (af) {
+    try {
+      const r = await fetch("https://v3.football.api-sports.io/status", { headers: { "x-apisports-key": af } });
+      const d = await r.json();
+      const s = d?.response ?? {};
+      out.apiFootball = { configured: true, errors: d?.errors, plan: s?.subscription?.plan ?? null, active: s?.subscription?.active ?? null, requestsToday: s?.requests?.current ?? null, limitDay: s?.requests?.limit_day ?? null };
+    } catch (e) { out.apiFootball = { configured: true, error: String(e) }; }
+  } else out.apiFootball = { configured: false };
+  const ol = process.env.OSINT_API_KEY;
+  if (ol) {
+    const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
+    try {
+      const r = await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${ol}` } });
+      const d = await r.json();
+      out.osint = { configured: true, status: r.status, balanceUsd: d?.balance_usd ?? null, monthSpendUsd: d?.month_spend_usd ?? null, model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored" };
+    } catch (e) { out.osint = { configured: true, error: String(e) }; }
+  } else out.osint = { configured: false };
+  return ok(out);
+}

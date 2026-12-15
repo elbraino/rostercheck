@@ -70,7 +70,10 @@ function initials(name: string) {
 }
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
-export function ContactBrowser({ rows, admin = false }: { rows: TableRow[]; admin?: boolean }) {
+export type ReportFn = (contactId: string, phone: string) => Promise<void>;
+
+/** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
+export function ContactBrowser({ rows, admin = false, onReport }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
@@ -99,13 +102,28 @@ export function ContactBrowser({ rows, admin = false }: { rows: TableRow[]; admi
         ))}
       </div>
       <p className="result-count">{filtered.length} contact{filtered.length > 1 ? "s" : ""}</p>
-      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
+      {shown.length ? <ul className="cards">{shown.map((r) => <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} />)}</ul> : <p className="empty">Aucun contact ne correspond.</p>}
       {filtered.length > limit && <button className="btn ghost more" onClick={() => setLimit(limit + PAGE * 2)}>Afficher plus · {filtered.length - limit} restants</button>}
     </div>
   );
 }
 
-function Reach({ r }: { r: TableRow }) {
+function ReportLink({ onReport, id, phone }: { onReport: ReportFn; id: string; phone: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "err">("idle");
+  if (state === "done") return <span className="report done">Signalé ✓</span>;
+  return (
+    <button className="report" disabled={state === "busy"} title="Ce numéro ne fonctionne pas : signaler pour vérification"
+      onClick={async () => {
+        if (!confirm(`Signaler le ${phone} comme erroné ?`)) return;
+        setState("busy");
+        try { await onReport(id, phone); setState("done"); } catch { setState("err"); }
+      }}>
+      {state === "err" ? "Réessayer" : "Numéro erroné ?"}
+    </button>
+  );
+}
+
+function Reach({ r, onReport }: { r: TableRow; onReport?: ReportFn }) {
   if (!r.phones?.length && !r.emails?.length) return null;
   return (
     <div className="reach">
@@ -113,6 +131,7 @@ function Reach({ r }: { r: TableRow }) {
         <span key={p} className="reach-item">
           <a className="reach-link" href={`tel:${p}`}>{p}</a>
           {p.startsWith("+") && <a className="wa" href={`https://wa.me/${p.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" aria-label={`WhatsApp ${p}`}>WhatsApp</a>}
+          {onReport && <ReportLink onReport={onReport} id={r.id} phone={p} />}
         </span>
       ))}
       {r.emails?.map((e) => <a key={e} className="reach-link" href={`mailto:${e}`}>{e}</a>)}
@@ -120,7 +139,7 @@ function Reach({ r }: { r: TableRow }) {
   );
 }
 
-function ContactCard({ r, admin }: { r: TableRow; admin: boolean }) {
+function ContactCard({ r, admin, onReport }: { r: TableRow; admin: boolean; onReport?: ReportFn }) {
   const x = r.state === "open" ? r.result : null;
   const roleLabel = r.role && r.role !== "unknown" ? ROLE_LABEL[r.role] : null;
 
@@ -161,7 +180,9 @@ function ContactCard({ r, admin }: { r: TableRow; admin: boolean }) {
             <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}</span>
           </div>
         )}
-        {!profile && x.category === "not_found" && <div className="cstatus muted-text">Pas de fiche Transfermarkt</div>}
+        {!profile && x.category === "not_found" && (
+          <div className="cstatus muted-text">Pas de fiche Transfermarkt identifiée · <a href={`https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(r.name)}`} target="_blank" rel="noopener noreferrer">chercher ↗</a></div>
+        )}
         {x.category === "to_verify" && <div className="warn">À vérifier : correspondance incertaine{x.confidenceLabel?.includes("rôle") ? " (le rôle du carnet ne correspond pas)" : ""}</div>}
 
         {x.category === "ambiguous" && x.candidates?.length ? (
@@ -180,7 +201,7 @@ function ContactCard({ r, admin }: { r: TableRow; admin: boolean }) {
         ) : null}
 
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
-        <Reach r={r} />
+        <Reach r={r} onReport={onReport} />
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}
         {admin && <div className="cfoot">{x.confidenceLabel && <span>{x.confidenceLabel}</span>}<span>Vérifié le {new Date(x.statusCheckedAt).toLocaleDateString("fr-FR")}</span></div>}
       </div>

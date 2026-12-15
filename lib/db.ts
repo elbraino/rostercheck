@@ -75,6 +75,18 @@ INSERT INTO rc_unlocks (agent_id, contact_id)
   ON CONFLICT DO NOTHING;
 UPDATE rc_contacts SET unlocked = false WHERE unlocked;
 
+CREATE TABLE IF NOT EXISTS rc_reports (
+  id          uuid PRIMARY KEY,
+  contact_id  uuid NOT NULL REFERENCES rc_contacts(id) ON DELETE CASCADE,
+  agent_id    uuid REFERENCES rc_agents(id) ON DELETE SET NULL,
+  phone       text NOT NULL,
+  note        text,
+  status      text NOT NULL DEFAULT 'open' CHECK (status IN ('open','removed','dismissed')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS rc_reports_open ON rc_reports (contact_id, phone, agent_id) WHERE status = 'open';
+
 CREATE TABLE IF NOT EXISTS rc_codes (
   id          uuid PRIMARY KEY,
   code_hash   text UNIQUE NOT NULL,

@@ -40,6 +40,43 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
+type Report = { contactId: string; phone: string; name: string; label: string | null; reports: number; lastAt: string; by: string[] | null; note: string | null };
+
+function Reports() {
+  const [list, setList] = useState<Report[] | null>(null);
+  const load = useCallback(async () => { try { setList((await api<{ reports: Report[] }>("/api/admin/reports")).reports); } catch { setList([]); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  if (!list || list.length === 0) return null;
+  const act = async (r: Report, action: "remove" | "dismiss") => {
+    if (action === "remove" && !confirm(`Supprimer le ${r.phone} de ${r.name} ?`)) return;
+    await api(`/api/admin/reports/${r.contactId}`, { method: "POST", json: { phone: r.phone, action } });
+    await load();
+  };
+  return (
+    <section className="card">
+      <h2>Numéros signalés ({list.length})</h2>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>Contact</th><th>Numéro</th><th>Signalé par</th><th></th></tr></thead>
+          <tbody>
+            {list.map((r) => (
+              <tr key={r.contactId + r.phone}>
+                <td className="who">{r.name}{r.label && r.label !== r.name && <div className="sub">{r.label}</div>}</td>
+                <td data-label="Numéro" className="mono"><a href={`https://wa.me/${r.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">{r.phone}</a></td>
+                <td data-label="Par" className="sub">{(r.by ?? []).join(", ") || "—"}{r.reports > 1 ? ` · ${r.reports}×` : ""} · {new Date(r.lastAt).toLocaleDateString("fr-FR")}</td>
+                <td className="row" style={{ gap: 8 }}>
+                  <button className="btn ghost" onClick={() => void act(r, "dismiss")}>Garder</button>
+                  <button className="btn" onClick={() => void act(r, "remove")}>Supprimer le numéro</button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
 export default function AdminHome() {
   const [agents, setAgents] = useState<AgentItem[] | null>(null);
   const [needLogin, setNeedLogin] = useState(false);
@@ -63,6 +100,7 @@ export default function AdminHome() {
     <>
       <AdminTopbar />
       <main className="wrap">
+        <Reports />
         <section className="card">
           <h2>Nouvel agent</h2>
           <form className="row" onSubmit={async (e) => {

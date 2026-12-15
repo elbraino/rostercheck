@@ -93,7 +93,10 @@ export default function AgentPortal({ token }: { token: string }) {
             <p className="sub">Votre carnet est en cours de préparation. Revenez un peu plus tard.</p>
           ) : (
             <>
-              <ContactBrowser rows={rows} />
+              <ContactBrowser rows={rows} onReport={async (contactId, phone) => {
+                const res = await fetch(`/api/agent/${encodeURIComponent(token)}/report`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contactId, phone }) });
+                if (!res.ok) throw new Error("report failed");
+              }} />
             </>
           )}
         </section>

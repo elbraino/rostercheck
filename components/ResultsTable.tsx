@@ -18,7 +18,7 @@ export const PROFILE_LABEL: Record<Profile, string> = {
 type Filter = "verified" | "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none" | "team" | "pending";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Tous" },
-  { key: "verified", label: "✓ Vérifiés" },
+  { key: "verified", label: "✓ Identité vérifiée" },
   { key: "player", label: "Joueurs" },
   { key: "coach", label: "Entraîneurs" },
   { key: "official", label: "Dirigeants" },
@@ -319,16 +319,27 @@ function RepLine({ r, onSuggest }: { r: TableRow; onSuggest?: SuggestFn }) {
   );
 }
 
-const LEVEL_TITLE = { team: "Confirmé par l'équipe", auto: "Club, nationalité ou date de naissance concordants" };
+const LEVEL_TITLE = { team: "Identité confirmée par l'équipe : c'est bien cette personne (ne dit rien du club actuel)", auto: "Identité : club, nationalité ou date de naissance concordants (ne dit rien du club actuel)" };
+
+const SRC: Record<string, string> = { "api-football": "API-Football", web: "Transfermarkt", wikidata: "Wikidata" };
+
+/** Status freshness: when and from where the club was last checked. Older than 45 days = to refresh. */
+function Fresh({ x }: { x: ContactResult }) {
+  const at = x.statusCheckedAt ? new Date(x.statusCheckedAt) : null;
+  if (!at) return null;
+  const days = Math.floor((Date.now() - at.getTime()) / 86400_000);
+  const src = x.sources?.includes("api-football") ? "api-football" : x.sources?.includes("web") ? "web" : "wikidata";
+  return <span className={`fresh${days > 45 ? " old" : ""}`} title={`Statut vérifié le ${at.toLocaleDateString("fr-FR")} (${SRC[src]})`}> · {days > 45 ? "à rafraîchir" : days === 0 ? "vérifié aujourd'hui" : `vérifié il y a ${days} j`} ({SRC[src]})</span>;
+}
 
 function VerifyBar({ r, onVerify }: { r: TableRow; onVerify?: VerifyFn }) {
   const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
   const level = verifyLevel(r.result, r.verified);
   if (!r.result?.wikidataId) return null;
-  if (level === "team") return <div className="vbar"><span className="vbadge ok" title={`${LEVEL_TITLE.team}${r.verified?.by ? ` (${r.verified.by}, ${new Date(r.verified.at).toLocaleDateString("fr-FR")})` : ""}`}>✓ Confirmé</span></div>;
+  if (level === "team") return <div className="vbar"><span className="vbadge ok" title={`${LEVEL_TITLE.team}${r.verified?.by ? ` (${r.verified.by}, ${new Date(r.verified.at).toLocaleDateString("fr-FR")})` : ""}`}>✓ Identité confirmée</span></div>;
   return (
     <div className="vbar">
-      {level === "auto" ? <span className="vbadge ok" title={LEVEL_TITLE.auto}>✓ Vérifié</span> : <span className="vbadge q" title="Correspondance sur le nom seulement">? À confirmer</span>}
+      {level === "auto" ? <span className="vbadge ok" title={LEVEL_TITLE.auto}>✓ Identité vérifiée</span> : <span className="vbadge q" title="Correspondance sur le nom seulement">? Identité à confirmer</span>}
       {onVerify && (state === "sent" ? <span className="report done">Merci ✓</span> : (
         <>
           <button className="vbtn" disabled={state === "busy"} onClick={async () => { setState("busy"); try { await onVerify(r.id, true); setState("sent"); } catch { setState("idle"); } }}>C'est bien lui</button>
@@ -385,7 +396,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {profile && (
           <div className="cstatus">
             <span className={`dot p-${profile}`} aria-hidden="true" />
-            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}</span>
+            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}<Fresh x={x} /></span>
           </div>
         )}
         {!profile && x.category === "not_found" && (

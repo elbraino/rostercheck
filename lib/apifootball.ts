@@ -142,6 +142,8 @@ async function latestInjury(id: number): Promise<AfStatus["injury"]> {
   const rows = await call<InjuryRow[]>("injuries", { player: id, season: currentSeason() });
   const last = rows.filter((r) => r.fixture?.date).sort((a, b) => b.fixture!.date!.localeCompare(a.fixture!.date!))[0];
   if (!last || Date.now() - new Date(last.fixture!.date!).getTime() > 30 * 86400_000) return null;
+  // Absences that are not injuries (squad choice, suspension, international duty…)
+  if (/roster|coach|suspend|card|international|rest|personal|loan|not registered|inactive/i.test(`${last.player?.reason ?? ""}`)) return null;
   return { reason: last.player?.reason ?? last.player?.type ?? null, date: last.fixture!.date!.slice(0, 10) };
 }
 

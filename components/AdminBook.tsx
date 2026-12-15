@@ -206,7 +206,7 @@ export default function AdminBook() {
               setErr(null); let changed = 0, n = 0;
               try {
                 for (;;) {
-                  const r = await api<{ results: Array<{ before?: string | null; after?: string | null }>; remaining: number }>("/api/admin/clubcheck", { method: "POST", json: { days: 0, limit: 5 } });
+                  const r = await api<{ results: Array<{ before?: string | null; after?: string | null }>; remaining: number }>("/api/admin/clubcheck", { method: "POST", json: { days: 1, limit: 5 } });
                   n += r.results.length; changed += r.results.filter((x) => x.after && x.after !== x.before).length;
                   setBusy(`Vérification des clubs : ${n} joueur(s), ${changed} corrigé(s), ${r.remaining} restant(s)`);
                   if (!r.results.length || r.remaining === 0) break;

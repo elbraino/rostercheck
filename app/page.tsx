@@ -112,18 +112,6 @@ export default async function Page() {
         <a className="lp-btn" href={mail}>Demander un accès</a>
       </section>
 
-      <footer className="lp-foot">
-        <div className="lp-in">
-          <p>
-            Mercato.help est un service de Nowisor SASU, 25 avenue Auber, 06000 Nice, France · SIREN 106 373 954 · Hébergement : Railway Corp.
-            Service indépendant, non affilié à la FIFA ni à Transfermarkt. Liens Transfermarkt via Wikidata (CC0).
-          </p>
-          <p>
-            Données personnelles : vous figurez dans le carnet et souhaitez accéder à vos informations, les corriger ou les faire supprimer ?
-            Écrivez à <a href={`mailto:${contact}`}>{contact}</a>.
-          </p>
-        </div>
-      </footer>
     </div>
   );
 }

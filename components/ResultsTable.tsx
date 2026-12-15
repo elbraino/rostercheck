@@ -194,7 +194,6 @@ function WebCheck({ r, hasTm }: { r: TableRow; hasTm: boolean }) {
     <div className="webcheck">
       <span className="tag">Web</span>
       <span>{who}{[role, e.currentClub].filter(Boolean).join(" – ")}</span>
-      {!hasTm && e.transfermarktUrl && <a href={e.transfermarktUrl} target="_blank" rel="noopener noreferrer">Transfermarkt ↗</a>}
       <span className="muted-text"> · {new Date(e.checkedAt).toLocaleDateString("fr-FR")}</span>
     </div>
   );

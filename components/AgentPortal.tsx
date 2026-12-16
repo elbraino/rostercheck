@@ -28,12 +28,17 @@ export default function AgentPortal({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [revealed, setRevealed] = useState<Record<string, { phones: string[]; emails: string[] }>>({});
   const [errCode, setErrCode] = useState<number | null>(null);
+  const [terms, setTerms] = useState<{ version: string; title: string; items: { h: string; p: string }[]; name: string } | null>(null);
+  const [agree, setAgree] = useState(false);
+  const [refused, setRefused] = useState(false);
 
   const load = useCallback(async () => {
     try {
       const res = await fetch(`/api/agent/${encodeURIComponent(token)}`, { cache: "no-store" });
       const d = await res.json();
       if (!res.ok) { setErrCode(res.status); throw new Error(d.error ?? "Erreur"); }
+      if (d.needsTerms) { setTerms({ ...d.needsTerms, name: d.agent?.name ?? "" }); setView(null); return; }
+      setTerms(null);
       setView(d);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Service indisponible.");
@@ -76,6 +81,38 @@ export default function AgentPortal({ token }: { token: string }) {
   const lockedCount = rows.filter((r) => r.state === "locked").length;
 
   if (error && errCode === 403) return <main className="wrap"><div className="card"><h2>Appareil non autorisé</h2><p className="sub">{error}</p></div></main>;
+  const answer = async (accept: boolean) => {
+    if (!terms) return;
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/agent/${encodeURIComponent(token)}/accept`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ version: terms.version, accept }) });
+      if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error ?? "Erreur"); }
+      if (accept) await load(); else setRefused(true);
+    } catch (e) { setMsg({ ok: false, text: e instanceof Error ? e.message : "Erreur" }); } finally { setBusy(false); }
+  };
+  if (terms) return (
+    <main className="wrap terms-gate">
+      <div className="brand" style={{ marginBottom: 14 }}><span className="brand-mark" /> Mercato.help</div>
+      <section className="card" role="dialog" aria-modal="true" aria-labelledby="terms-h">
+        {refused ? (<>
+          <h2 id="terms-h">Accès non activé</h2>
+          <p className="sub">Vous avez refusé les conditions : le carnet reste fermé. Vous pouvez revenir sur ce lien à tout moment pour les accepter.</p>
+          <button className="btn ghost" onClick={() => setRefused(false)}>Relire les conditions</button>
+        </>) : (<>
+          <h2 id="terms-h">⚠ {terms.title}</h2>
+          <p className="sub" style={{ marginTop: 0 }}>{terms.name ? <><b>{terms.name}</b>, l</> : "L"}isez et acceptez ces conditions pour ouvrir le carnet.</p>
+          <ol className="terms-list">{terms.items.map((t) => <li key={t.h}><b>{t.h}.</b> {t.p}</li>)}</ol>
+          <label className="terms-check"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} /> J&apos;ai lu ces conditions et je m&apos;engage à les respecter.</label>
+          {msg && !msg.ok && <div className="err">{msg.text}</div>}
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn" disabled={!agree || busy} onClick={() => void answer(true)}>Accepter et accéder</button>
+            <button className="btn ghost" disabled={busy} onClick={() => void answer(false)}>Refuser</button>
+          </div>
+          <p className="sub" style={{ marginBottom: 0, fontSize: 12 }}>Votre acceptation est enregistrée (date, appareil). Version du {new Date(terms.version).toLocaleDateString("fr-FR")}.</p>
+        </>)}
+      </section>
+    </main>
+  );
   if (error) return <main className="wrap"><div className="card"><h2>Lien invalide ou expiré</h2><p className="sub">{error} Contactez votre interlocuteur pour obtenir un nouveau lien.</p></div></main>;
 
   return (

@@ -8,10 +8,10 @@ type Stat = { kind: string; n: number; users: number };
 
 export const EVENT_LABEL: Record<string, string> = {
   view: "Visite", reveal: "Numéro affiché", reveal_blocked: "Limite de numéros atteinte", device_new: "Nouvel appareil", device_pending: "Appareil en attente", call: "Appel", whatsapp: "WhatsApp", email: "E-mail", transfermarkt: "Fiche Transfermarkt",
-  redeem_ok: "Code activé", redeem_fail: "Code refusé", report: "Numéro signalé", suggest: "Correction proposée", invalid_link: "Lien invalide", search: "Recherche", filter: "Filtre", landing: "Page d'accueil",
+  redeem_ok: "Code activé", redeem_fail: "Code refusé", report: "Numéro signalé", suggest: "Correction proposée", invalid_link: "Lien invalide", search: "Recherche", filter: "Filtre", landing: "Page d'accueil", terms_accept: "Conditions acceptées", terms_refuse: "Conditions refusées",
 };
-const ICON: Record<string, string> = { reveal: "🔢", reveal_blocked: "⛔", device_new: "📱", device_pending: "⏳", view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔", search: "🔍", filter: "⚙", landing: "🏠" };
-const FILTERS = ["", "view", "search", "filter", "reveal", "reveal_blocked", "device_pending", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link", "landing"];
+const ICON: Record<string, string> = { reveal: "🔢", reveal_blocked: "⛔", device_new: "📱", device_pending: "⏳", view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔", search: "🔍", filter: "⚙", landing: "🏠", terms_accept: "✅", terms_refuse: "🚫" };
+const FILTERS = ["", "view", "search", "filter", "reveal", "reveal_blocked", "device_pending", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link", "landing", "terms_accept", "terms_refuse"];
 
 /** Activity log: who opened the portal, which contacts were called / messaged, codes, reports. */
 export function Activity({ agentId, title = "Activité", limit: limit0 = 100 }: { agentId?: string; title?: string; limit?: number }) {

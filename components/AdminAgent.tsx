@@ -37,7 +37,7 @@ import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome
 
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = {
-  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; hideAgents: boolean; lastViewAt: string | null; unlocked: number };
+  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; hideAgents: boolean; termsAcceptedAt: string | null; lastViewAt: string | null; unlocked: number };
   catalog: { total: number; team: number; agents?: number };
   plan: AgentPlan;
   codes: Code[];
@@ -135,6 +135,10 @@ export default function AdminAgent({ id }: { id: string }) {
           <p className="sub" style={{ marginBottom: 0 }}>
             {d.agent.lastViewAt ? `Dernière visite : ${new Date(d.agent.lastViewAt).toLocaleString("fr-FR")}.` : "Pas encore consulté."}{" "}
             <button className="link-btn danger" onClick={() => { if (confirm("Générer un nouveau lien ? L'ancien cessera de fonctionner.")) void patch({ rotateToken: true }, "Nouveau lien généré."); }}>Régénérer le lien</button>
+          </p>
+          <p className="sub" style={{ marginBottom: 0 }}>
+            {d.agent.termsAcceptedAt ? `✓ Conditions d'accès acceptées le ${new Date(d.agent.termsAcceptedAt).toLocaleString("fr-FR")}.` : "⚠ Conditions d'accès pas encore acceptées : le carnet reste fermé pour cet utilisateur."}{" "}
+            {d.agent.termsAcceptedAt && <button className="link-btn" onClick={() => void patch({ resetTerms: true }, "L'utilisateur devra de nouveau accepter les conditions.")}>Redemander l&apos;acceptation</button>}
           </p>
         </section>
 

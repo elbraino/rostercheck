@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./adminApi";
 
-type U = { id: string; name: string; lastSeen: string | null; visits: number; seconds: number; activeDays: number; searches: number; filters: number; reveals: number; revealedContacts: number; reached: number; profiles: number; feedback: number; blocked: number };
+type U = { id: string; name: string; lastSeen: string | null; termsAt: string | null; visits: number; seconds: number; activeDays: number; searches: number; filters: number; reveals: number; revealedContacts: number; reached: number; profiles: number; feedback: number; blocked: number };
 
 function dur(s: number): string {
   if (!s) return "—";
@@ -43,13 +43,14 @@ export function Usage() {
         <div className="table-wrap">
           <table>
             <thead><tr>
-              <th>Utilisateur</th><th>Dernière visite</th><th title="Visites (nouvelle visite après 15 min d'inactivité)">Visites</th><th title="Jours avec au moins une visite">Jours</th><th>Temps</th>
+              <th>Utilisateur</th><th title="Conditions d'accès acceptées">Conditions</th><th>Dernière visite</th><th title="Visites (nouvelle visite après 15 min d'inactivité)">Visites</th><th title="Jours avec au moins une visite">Jours</th><th>Temps</th>
               <th>Recherches</th><th title="Numéros affichés (contacts différents)">Numéros</th><th title="Appels, WhatsApp, e-mails">Contactés</th><th className="hide-sm">Transfermarkt</th><th className="hide-sm">Retours</th><th className="hide-sm" title="Limite atteinte ou appareil refusé">Bloqués</th>
             </tr></thead>
             <tbody>
               {d.users.map((u) => (
                 <tr key={u.id}>
                   <td className="who"><a href={`/admin/agents/${u.id}`}>{u.name}</a></td>
+                  <td className="sub" style={{ whiteSpace: "nowrap" }} title={u.termsAt ? new Date(u.termsAt).toLocaleString("fr-FR") : "Pas encore acceptées"}>{u.termsAt ? `✓ ${new Date(u.termsAt).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })}` : "⚠ non"}</td>
                   <td className="sub" style={{ whiteSpace: "nowrap" }}>{ago(u.lastSeen)}</td>
                   <td className="mono">{u.visits}</td>
                   <td className="mono">{u.activeDays}</td>

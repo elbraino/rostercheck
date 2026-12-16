@@ -3,6 +3,7 @@ import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
 import { checkDevice, deviceRefusal, withDeviceCookie } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
+import { TERMS_VERSION } from "@/lib/terms";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const b = await readJson<{ contactId?: string }>(req);
   if (!b?.contactId || !isUuid(b.contactId)) return jsonError("Requête invalide.", 400);
   const [agent] = await q<{ id: string; full: boolean; team: boolean; trusted: boolean }>(
-    "SELECT id, COALESCE(full_until > now(), false) AS full, team, trusted FROM rc_agents WHERE token = $1", [token]);
+    "SELECT id, COALESCE(full_until > now(), false) AS full, team, trusted FROM rc_agents WHERE token = $1 AND terms_version = $2", [token, TERMS_VERSION]);
   if (!agent) return jsonError("Lien invalide.", 404);
   const dev = await checkDevice(req, agent.id);
   if (dev.status !== "ok") return deviceRefusal(dev);

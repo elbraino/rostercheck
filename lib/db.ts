@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS rc_events (
 CREATE INDEX IF NOT EXISTS rc_events_agent ON rc_events (agent_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS rc_events_time ON rc_events (created_at DESC);
 ALTER TABLE rc_events ADD COLUMN IF NOT EXISTS duration_s integer;
+ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS terms_version text;
+ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS terms_accepted_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS rc_devices (
   id          uuid PRIMARY KEY,

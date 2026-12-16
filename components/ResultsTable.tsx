@@ -433,7 +433,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {profile && (
           <div className="cstatus">
             <span className={`dot p-${profile}`} aria-hidden="true" />
-            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}{admin && <Fresh x={x} />}</span>
+            <span>{x.statusText ?? PROFILE_LABEL[profile]}{x.since ? <span className="since"> · depuis {x.since}</span> : null}{profile === "player" && !x.note?.startsWith("Club vérifié sur Transfermarkt") && <span className="since" title="Club pas encore confirmé sur Transfermarkt : ouvrez la fiche pour vérifier"> · à confirmer</span>}{admin && <Fresh x={x} />}</span>
           </div>
         )}
         {!profile && x.category === "not_found" && (

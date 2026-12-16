@@ -27,9 +27,19 @@ export async function GET(req: NextRequest) {
   // Portraits for newly identified contacts (API-Football, independent of the AI key).
   const photos = await backfillAfPhotos(8).catch(() => null);
   if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing", photos });
+  // First use of the AI budget: current club of players from Transfermarkt (source of truth).
+  // Never checked first, then any active player not re-checked for 14 days.
+  const stale = await q<ContactRow>(
+    `SELECT * FROM rc_contacts WHERE result->>'category' IN ('tm_profile','to_verify') AND result->>'transfermarktUrl' IS NOT NULL
+       AND (result->>'profile' = 'player' OR (result->>'profile' IN ('ex_player','unknown') AND club_check IS NULL AND (result->>'birthDate') > '1984'))
+       AND (club_check IS NULL OR (club_check->>'checkedAt')::timestamptz < now() - interval '14 days')
+     ORDER BY (club_check IS NULL) DESC, (result->>'profile' = 'player') DESC, (club_check->>'checkedAt') NULLS FIRST, created_at LIMIT $1`,
+    [Math.min(Number(process.env.CLUB_BATCH ?? 3) || 3, 6)],
+  );
+  const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
   const daily = Number(process.env.ENRICH_DAILY ?? 800);
   const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
-  if (today >= daily) return ok({ skipped: "daily cap", today });
+  if (today >= daily) return ok({ skipped: "daily cap", today, clubs: clubs.length });
   const batch = Math.min(Number(process.env.ENRICH_BATCH ?? 5) || 5, 8, daily - today);
   const rows = await q<ContactRow>(
     `SELECT * FROM rc_contacts
@@ -58,12 +68,5 @@ export async function GET(req: NextRequest) {
   }));
   const players = await pickPlayers(Math.min(Number(process.env.REP_BATCH ?? 3) || 3, 5));
   const reps = await Promise.all(players.map((c) => processRepresentation(c)));
-  // Keep players' current club fresh: re-check each one every 30 days.
-  const stale = await q<ContactRow>(
-    `SELECT * FROM rc_contacts WHERE result->>'profile' = 'player' AND result->>'category' IN ('tm_profile','to_verify')
-       AND (club_check IS NULL OR (club_check->>'checkedAt')::timestamptz < now() - interval '30 days')
-     ORDER BY (club_check IS NULL) DESC, created_at LIMIT 2`,
-  );
-  const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
   return ok({ processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length });
 }

@@ -28,9 +28,9 @@ const fmtMonth = (s: string | null) => {
 export const tmBacked = (cc: Pick<ClubCheck, "sources" | "confidence">) => cc.confidence !== "low" && cc.sources.some((u) => /^https?:\/\/(www\.)?transfermarkt\.[a-z.]+\/.+\/(profil|transfers|leistungsdaten)\/spieler\/\d+/i.test(u));
 
 export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactResult {
-  if (!cc || !tmBacked(cc) || r.profile !== "player") return r;
-  // Transfermarkt is the reference: a Transfermarkt-backed check from the last 45 days wins over API-Football and Wikidata.
-  if (Date.now() - new Date(cc.checkedAt).getTime() > 45 * 86400_000 && r.sources?.includes("api-football")) return r;
+  // Transfermarkt is the source of truth: a Transfermarkt-backed check always wins over API-Football and Wikidata
+  // (it is refreshed every 14 days for active players).
+  if (!cc || !tmBacked(cc) || !["player", "ex_player", "unknown"].includes(r.profile ?? "")) return r;
   const day = new Date(cc.checkedAt).toLocaleDateString("fr-FR");
   if (cc.status === "retired") return { ...r, profile: "ex_player", currentClub: null, since: null, statusText: `Retraité (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };
   if (cc.status === "free") return { ...r, currentClub: null, since: null, statusText: `Libre, sans club${cc.since ? ` depuis ${fmtMonth(cc.since)}` : ""} (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };
@@ -41,6 +41,7 @@ export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactR
     clubCountry: cc.club === r.currentClub ? r.clubCountry ?? null : null,
     league: cc.club === r.currentClub ? r.league ?? null : null,
     since: cc.since ? cc.since.slice(0, 4) : null,
+    profile: "player",
     statusText: `Joueur – ${cc.club}${cc.onLoanFrom ? ` (prêt de ${cc.onLoanFrom})` : ""}`,
     sources: [...(r.sources ?? []).filter((s) => s !== "web"), "web"],
     note: `Club vérifié sur Transfermarkt le ${day}.`,

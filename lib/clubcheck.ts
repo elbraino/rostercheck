@@ -28,8 +28,8 @@ export const tmBacked = (cc: Pick<ClubCheck, "sources" | "confidence">) => cc.co
 
 export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactResult {
   if (!cc || !tmBacked(cc) || r.profile !== "player") return r;
-  // API-Football has priority, except when it only says "free": a Transfermarkt-backed club wins (release then signing elsewhere).
-  if (r.sources?.includes("api-football") && !(/^Libre/.test(r.statusText ?? "") && cc.status === "club" && cc.club)) return r;
+  // Transfermarkt is the reference: a Transfermarkt-backed check from the last 45 days wins over API-Football and Wikidata.
+  if (Date.now() - new Date(cc.checkedAt).getTime() > 45 * 86400_000 && r.sources?.includes("api-football")) return r;
   const day = new Date(cc.checkedAt).toLocaleDateString("fr-FR");
   if (cc.status === "retired") return { ...r, profile: "ex_player", currentClub: null, since: null, statusText: `Retraité (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };
   if (cc.status === "free") return { ...r, currentClub: null, since: null, statusText: `Libre, sans club${cc.since ? ` depuis ${fmtMonth(cc.since)}` : ""} (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };

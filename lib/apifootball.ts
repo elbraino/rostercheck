@@ -99,13 +99,27 @@ export async function searchProfiles(name: string): Promise<AfCandidate[]> {
 
 const YOUTH_OR_NATIONAL = /\b(u-?\d{2}|under[- ]?\d{2}|olympic)\b/i;
 
+/** Every country name (API-Football names national sides after the country, e.g. "Ivory Coast", "Congo DR"). */
+const COUNTRY_TEAMS: Set<string> = (() => {
+  const out = new Set<string>(["congo dr", "ivory coast", "cape verde islands", "usa", "korea republic", "south korea", "north korea", "chinese taipei", "türkiye", "turkiye", "bosnia", "faroe islands", "trinidad and tobago", "republic of ireland", "northern ireland", "scotland", "wales", "england", "kosovo", "curacao", "curaçao", "guinea-bissau", "equatorial guinea", "sao tome and principe", "palestine", "macedonia", "fyr macedonia", "czech republic", "czechia", "iran", "syria", "russia", "vietnam", "laos", "brunei", "eswatini", "swaziland", "gambia", "tanzania", "dr congo"]);
+  try {
+    const dn = new Intl.DisplayNames(["en"], { type: "region" });
+    for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
+      const code = String.fromCharCode(a, b);
+      try { const n = dn.of(code); if (n && n !== code) out.add(n.toLowerCase()); } catch { /* not a region */ }
+    }
+  } catch { /* Intl unavailable: alias list only */ }
+  return out;
+})();
+const isNationalTeam = (name: string) => COUNTRY_TEAMS.has(name.toLowerCase().replace(/\s+(u-?\d{2}|w|women)$/i, "").trim());
+
 export function deriveStatus(
   teams: Array<{ season: number; team: { name: string } }>,
   transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }>,
   profile: Pick<AfProfile, "nationality" | "injured" | "birth"> & Partial<Pick<AfProfile, "name" | "firstname" | "lastname">>,
 ): AfStatus {
   const national = new Set([profile.nationality, profile.birth?.country].filter(Boolean).map((s) => s!.toLowerCase()));
-  const clubSeasons = teams.filter((t) => t.team?.name && !national.has(t.team.name.toLowerCase()) && !YOUTH_OR_NATIONAL.test(t.team.name));
+  const clubSeasons = teams.filter((t) => t.team?.name && !national.has(t.team.name.toLowerCase()) && !isNationalTeam(t.team.name) && !YOUTH_OR_NATIONAL.test(t.team.name));
   const lastSeason = clubSeasons.reduce<number | null>((m, t) => (m === null || t.season > m ? t.season : m), null);
   const latestTransfer = [...transfers].filter((t) => t.date).sort((a, b) => b.date.localeCompare(a.date))[0];
 

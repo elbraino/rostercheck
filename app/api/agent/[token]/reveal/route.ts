@@ -23,7 +23,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const dev = await checkDevice(req, agent.id);
   if (dev.status !== "ok") return deviceRefusal(dev);
   const [c] = await q<{ phones: string[]; emails: string[] }>(
-    `SELECT c.phones, c.emails FROM rc_contacts c WHERE c.id = $1 AND NOT ((c.role = 'agent' OR c.enrichment->>'role' = 'agent') AND EXISTS (SELECT 1 FROM rc_agents ha WHERE ha.id = $2 AND (ha.hide_agents OR NOT (ha.team OR COALESCE(ha.full_until > now(), false)))))
+    `SELECT c.phones, c.emails FROM rc_contacts c WHERE c.id = $1 AND NOT ((COALESCE(c.role, '') = 'agent' OR COALESCE(c.enrichment->>'role', '') = 'agent') AND EXISTS (SELECT 1 FROM rc_agents ha WHERE ha.id = $2 AND (ha.hide_agents OR NOT (ha.team OR COALESCE(ha.full_until > now(), false)))))
        AND ($4::boolean OR (NOT c.private AND ($3::boolean OR EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id))))`,
     [b.contactId, agent.id, agent.full, agent.team],
   );

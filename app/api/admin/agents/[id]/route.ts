@@ -17,7 +17,7 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   const [agent] = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; trusted: boolean; hide_agents: boolean; created_at: Date; last_view_at: Date | null }>("SELECT * FROM rc_agents WHERE id = $1", [id]);
   if (!agent) return jsonError("Introuvable.", 404);
   const [{ pub, all, unlocked, agents }] = await q<{ pub: number; all: number; unlocked: number; agents: number }>(
-    "SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all, COUNT(*) FILTER (WHERE NOT private AND (role = 'agent' OR enrichment->>'role' = 'agent'))::int AS agents, (SELECT COUNT(*)::int FROM rc_unlocks WHERE agent_id = $1) AS unlocked FROM rc_contacts", [id]);
+    "SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all, COUNT(*) FILTER (WHERE NOT private AND (COALESCE(role, '') = 'agent' OR COALESCE(enrichment->>'role', '') = 'agent'))::int AS agents, (SELECT COUNT(*)::int FROM rc_unlocks WHERE agent_id = $1) AS unlocked FROM rc_contacts", [id]);
   const contacts = req.nextUrl.searchParams.get("contacts") === "1"
     ? await q<ContactRow>(`SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked FROM rc_contacts c ORDER BY c.created_at, c.name`, [id])
     : [];

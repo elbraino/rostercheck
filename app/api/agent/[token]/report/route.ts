@@ -24,7 +24,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   if ((recent[0]?.n ?? 0) >= 30) return jsonError("Trop de signalements. Réessayez plus tard.", 429);
   // Only numbers this agent can actually see.
   const [c] = await q<{ phones: string[] }>(
-    `SELECT c.phones FROM rc_contacts c WHERE c.id = $1 AND NOT ((c.role = 'agent' OR c.enrichment->>'role' = 'agent') AND EXISTS (SELECT 1 FROM rc_agents ha WHERE ha.id = $2 AND (ha.hide_agents OR NOT (ha.team OR COALESCE(ha.full_until > now(), false))))) AND (
+    `SELECT c.phones FROM rc_contacts c WHERE c.id = $1 AND NOT ((COALESCE(c.role, '') = 'agent' OR COALESCE(c.enrichment->>'role', '') = 'agent') AND EXISTS (SELECT 1 FROM rc_agents ha WHERE ha.id = $2 AND (ha.hide_agents OR NOT (ha.team OR COALESCE(ha.full_until > now(), false))))) AND (
        $3::boolean OR (NOT c.private AND EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))`,
     [b.contactId, agent.id, agent.full, agent.team],
   );

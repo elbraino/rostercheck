@@ -55,7 +55,7 @@ ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS enrichment jsonb;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS team boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS trusted boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_agents ADD COLUMN IF NOT EXISTS hide_agents boolean NOT NULL DEFAULT false;
-DELETE FROM rc_unlocks u USING rc_contacts c WHERE u.contact_id = c.id AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent');
+DELETE FROM rc_unlocks u USING rc_contacts c WHERE u.contact_id = c.id AND (COALESCE(c.role, '') = 'agent' OR COALESCE(c.enrichment->>'role', '') = 'agent');
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_check jsonb;

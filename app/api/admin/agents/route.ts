@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
   const denied = guardAdmin(req);
   if (denied) return denied;
   const [{ pub, all, pubNa, allNa }] = await q<{ pub: number; all: number; pubNa: number; allNa: number }>(`SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all,
-    COUNT(*) FILTER (WHERE NOT private AND NOT (role = 'agent' OR enrichment->>'role' = 'agent'))::int AS "pubNa", COUNT(*) FILTER (WHERE NOT (role = 'agent' OR enrichment->>'role' = 'agent'))::int AS "allNa" FROM rc_contacts`);
+    COUNT(*) FILTER (WHERE NOT private AND NOT (COALESCE(role, '') = 'agent' OR COALESCE(enrichment->>'role', '') = 'agent'))::int AS "pubNa", COUNT(*) FILTER (WHERE NOT (COALESCE(role, '') = 'agent' OR COALESCE(enrichment->>'role', '') = 'agent'))::int AS "allNa" FROM rc_contacts`);
   const rows = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; hide_agents: boolean; created_at: Date; last_view_at: Date | null; unlocked: number; views7: number; contacts7: number }>(
     `SELECT a.*, (SELECT COUNT(*)::int FROM rc_unlocks u WHERE u.agent_id = a.id) AS unlocked,
        (SELECT COUNT(*)::int FROM rc_events e WHERE e.agent_id = a.id AND e.kind = 'view' AND e.created_at > now() - interval '7 days') AS views7,

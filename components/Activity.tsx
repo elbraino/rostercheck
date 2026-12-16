@@ -3,18 +3,19 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./adminApi";
 
-type Ev = { id: number; kind: string; detail: string | null; ip: string | null; ua: string | null; at: string; agentId: string | null; agent: string | null; contactId: string | null; contact: string | null };
+type Ev = { id: number; kind: string; detail: string | null; duration: number | null; ip: string | null; ua: string | null; at: string; agentId: string | null; agent: string | null; contactId: string | null; contact: string | null };
 type Stat = { kind: string; n: number; users: number };
 
 export const EVENT_LABEL: Record<string, string> = {
   view: "Visite", reveal: "Numéro affiché", reveal_blocked: "Limite de numéros atteinte", device_new: "Nouvel appareil", device_pending: "Appareil en attente", call: "Appel", whatsapp: "WhatsApp", email: "E-mail", transfermarkt: "Fiche Transfermarkt",
-  redeem_ok: "Code activé", redeem_fail: "Code refusé", report: "Numéro signalé", suggest: "Correction proposée", invalid_link: "Lien invalide",
+  redeem_ok: "Code activé", redeem_fail: "Code refusé", report: "Numéro signalé", suggest: "Correction proposée", invalid_link: "Lien invalide", search: "Recherche", filter: "Filtre", landing: "Page d'accueil",
 };
-const ICON: Record<string, string> = { reveal: "🔢", reveal_blocked: "⛔", device_new: "📱", device_pending: "⏳", view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔" };
-const FILTERS = ["", "reveal", "reveal_blocked", "device_pending", "view", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link"];
+const ICON: Record<string, string> = { reveal: "🔢", reveal_blocked: "⛔", device_new: "📱", device_pending: "⏳", view: "👁", call: "📞", whatsapp: "💬", email: "✉", transfermarkt: "↗", redeem_ok: "🔓", redeem_fail: "⛔", report: "⚠", suggest: "✎", invalid_link: "⛔", search: "🔍", filter: "⚙", landing: "🏠" };
+const FILTERS = ["", "view", "search", "filter", "reveal", "reveal_blocked", "device_pending", "call", "whatsapp", "transfermarkt", "redeem_ok", "redeem_fail", "report", "suggest", "invalid_link", "landing"];
 
 /** Activity log: who opened the portal, which contacts were called / messaged, codes, reports. */
-export function Activity({ agentId, title = "Activité", limit = 100 }: { agentId?: string; title?: string; limit?: number }) {
+export function Activity({ agentId, title = "Activité", limit: limit0 = 100 }: { agentId?: string; title?: string; limit?: number }) {
+  const [limit, setLimit] = useState(limit0);
   const [evs, setEvs] = useState<Ev[] | null>(null);
   const [stats, setStats] = useState<Stat[]>([]);
   const [kind, setKind] = useState("");
@@ -29,7 +30,7 @@ export function Activity({ agentId, title = "Activité", limit = 100 }: { agentI
     <section className="card">
       <div className="row" style={{ marginBottom: 10 }}>
         <h2 style={{ margin: 0 }}>{title}</h2>
-        <span className="sub">7 derniers jours : {n("view")} visite(s) · {n("call") + n("whatsapp") + n("email")} contact(s) joint(s) · {n("transfermarkt")} fiche(s) ouverte(s){n("redeem_fail") + n("invalid_link") ? ` · ${n("redeem_fail") + n("invalid_link")} tentative(s) refusée(s)` : ""}</span>
+        <span className="sub">7 derniers jours : {n("view")} visite(s) · {n("call") + n("whatsapp") + n("email")} contact(s) joint(s) · {n("search") + n("filter")} recherche(s) · {n("reveal")} numéro(s) affiché(s) · {n("transfermarkt")} fiche(s) ouverte(s){n("redeem_fail") + n("invalid_link") ? ` · ${n("redeem_fail") + n("invalid_link")} tentative(s) refusée(s)` : ""}</span>
         <span className="spacer" />
         <select className="field" style={{ maxWidth: 200 }} value={kind} onChange={(e) => setKind(e.target.value)} aria-label="Type">
           {FILTERS.map((k) => <option key={k} value={k}>{k ? EVENT_LABEL[k] : "Tout"}</option>)}
@@ -46,12 +47,13 @@ export function Activity({ agentId, title = "Activité", limit = 100 }: { agentI
                   <td className="mono sub" style={{ whiteSpace: "nowrap" }}>{new Date(e.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
                   {!agentId && <td className="who">{e.agentId ? <a href={`/admin/agents/${e.agentId}`}>{e.agent}</a> : <span className="sub">—</span>}</td>}
                   <td>{ICON[e.kind] ?? "·"} {EVENT_LABEL[e.kind] ?? e.kind}</td>
-                  <td>{e.contact ?? ""}{e.detail ? <span className="sub mono"> {e.contact ? "· " : ""}{e.detail}</span> : null}</td>
+                  <td>{e.kind === "view" && e.duration ? <span className="sub">{e.duration < 60 ? "< 1 min" : `${Math.round(e.duration / 60)} min`}</span> : null}{e.contact ?? ""}{e.detail ? <span className="sub mono"> {e.contact ? "· " : ""}{e.detail}</span> : null}</td>
                   <td className="hide-sm sub">{[e.ua, e.ip].filter(Boolean).join(" · ")}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+          {evs.length >= limit && limit < 500 && <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setLimit(Math.min(500, limit + 150))}>Voir plus</button>}
         </div>
       )}
     </section>

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import type { AgentPlan } from "@/lib/types";
 import { Activity } from "./Activity";
+import { Usage } from "./Usage";
 import { api } from "./adminApi";
 
 type _AgentItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; total: number; players: number; pending: number; plan: AgentPlan };
@@ -308,7 +309,8 @@ export default function AdminHome() {
           )}
         </section>
 
-        <Activity title="Activité récente" limit={60} />
+        <Usage />
+        <Activity title="Activité récente" limit={100} />
       </main>
     </>
   );

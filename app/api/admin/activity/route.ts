@@ -19,7 +19,7 @@ export async function GET(req: NextRequest) {
   if (kind && /^[a-z_]{2,20}$/.test(kind)) { vals.push(kind); where.push(`e.kind = $${vals.length}`); }
   vals.push(limit);
   const events = await q(
-    `SELECT e.id, e.kind, e.detail, e.ip, e.ua, e.created_at AS "at", e.agent_id AS "agentId", a.name AS "agent", e.contact_id AS "contactId", c.name AS "contact"
+    `SELECT e.id, e.kind, e.detail, e.duration_s AS duration, e.ip, e.ua, e.created_at AS "at", e.agent_id AS "agentId", a.name AS "agent", e.contact_id AS "contactId", c.name AS "contact"
      FROM rc_events e LEFT JOIN rc_agents a ON a.id = e.agent_id LEFT JOIN rc_contacts c ON c.id = e.contact_id
      ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY e.created_at DESC LIMIT $${vals.length}`,
     vals,

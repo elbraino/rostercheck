@@ -41,6 +41,16 @@ export default function AgentPortal({ token }: { token: string }) {
   }, [token]);
 
   useEffect(() => { void load(); }, [load]);
+  // Time spent: heartbeat every minute while the page is open and visible.
+  const ready = view !== null;
+  useEffect(() => {
+    if (!ready) return;
+    const url = `/api/agent/${encodeURIComponent(token)}/event`;
+    const ping = () => { if (document.visibilityState === "visible") void fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: "ping" }), keepalive: true }).catch(() => undefined); };
+    const t = setInterval(ping, 60_000);
+    document.addEventListener("visibilitychange", ping);
+    return () => { clearInterval(t); document.removeEventListener("visibilitychange", ping); };
+  }, [ready, token]);
 
   const redeem = useCallback(async () => {
     setBusy(true);

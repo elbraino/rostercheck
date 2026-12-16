@@ -1,7 +1,7 @@
 "use client";
 
 import { verifyLevel } from "@/lib/verifyLevel";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Category, ContactResult, ContactRole, Profile } from "@/lib/types";
 
@@ -103,7 +103,7 @@ function initials(name: string) {
 }
 
 /** Search + quick filters + paged list of contact cards. Used by the agent portal and the back office. */
-export type TrackFn = (kind: "call" | "whatsapp" | "email" | "transfermarkt", contactId: string, detail?: string) => void;
+export type TrackFn = (kind: "call" | "whatsapp" | "email" | "transfermarkt" | "search" | "filter", contactId: string | null, detail?: string) => void;
 export type RevealFn = (contactId: string) => Promise<void>;
 export type VerifyFn = (contactId: string, ok: boolean) => Promise<void>;
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
@@ -158,6 +158,20 @@ export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTra
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
   }, [rows, filter, q, adv, advOn]);
   const shown = filtered.slice(0, limit);
+  // Usage tracking (users only): what is searched / filtered, once the user pauses typing.
+  const nFound = filtered.length;
+  useEffect(() => {
+    const term = q.trim();
+    if (admin || !onTrack || term.length < 2) return;
+    const t = setTimeout(() => onTrack("search", null, `${term} → ${nFound}`), 1500);
+    return () => clearTimeout(t);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (admin || !onTrack || (filter === "all" && !advOn)) return;
+    const parts = [filter !== "all" ? FILTERS.find((f) => f.key === filter)?.label : null, adv.pos && `poste ${adv.pos}`, (adv.ageMin || adv.ageMax) && `âge ${adv.ageMin ?? ""}-${adv.ageMax ?? ""}`, adv.nat && adv.nat, adv.ctry && `pays club ${adv.ctry}`, adv.league && adv.league, adv.status && `statut ${adv.status}`].filter(Boolean);
+    const t = setTimeout(() => onTrack("filter", null, `${parts.join(", ")} → ${nFound}`), 1500);
+    return () => clearTimeout(t);
+  }, [filter, adv]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="browser">

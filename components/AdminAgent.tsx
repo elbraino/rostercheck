@@ -37,8 +37,8 @@ import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome
 
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = {
-  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; lastViewAt: string | null; unlocked: number };
-  catalog: { total: number; team: number };
+  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; hideAgents: boolean; lastViewAt: string | null; unlocked: number };
+  catalog: { total: number; team: number; agents?: number };
   plan: AgentPlan;
   codes: Code[];
 };
@@ -82,7 +82,7 @@ export default function AdminAgent({ id }: { id: string }) {
 
   if (!d) return <><AdminTopbar /><main className="wrap">{err ? <div className="err">{err}</div> : <p className="sub">Chargement…</p>}</main></>;
   const link = `${location.origin}/a/${d.agent.token}`;
-  const sees = level === "team" ? d.catalog.total : level === "trial" ? 5 : level === "pack" ? 5 + packSize : d.catalog.total - d.catalog.team;
+  const sees = level === "full_noagent" ? d.catalog.total - d.catalog.team - (d.catalog.agents ?? 0) : level === "team" ? d.catalog.total : level === "trial" ? 5 : level === "pack" ? 5 + packSize : d.catalog.total - d.catalog.team;
 
   return (
     <>
@@ -110,7 +110,7 @@ export default function AdminAgent({ id }: { id: string }) {
           </div>
           <div className="row" style={{ marginTop: 12 }}>
             {level === "pack" && <><input className="field" style={{ maxWidth: 110 }} type="number" min={1} value={packSize} onChange={(e) => setPackSize(Number(e.target.value))} aria-label="Contacts en plus" /><span className="sub">contacts en plus de l'essai</span></>}
-            {level === "full" && <><span className="sub">Jusqu'au</span><input className="field" style={{ maxWidth: 170 }} type="date" value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Date de fin" /><span className="sub">(vide = sans fin)</span></>}
+            {(level === "full" || level === "full_noagent") && <><span className="sub">Jusqu'au</span><input className="field" style={{ maxWidth: 170 }} type="date" value={until} onChange={(e) => setUntil(e.target.value)} aria-label="Date de fin" /><span className="sub">(vide = sans fin)</span></>}
             <span className="spacer" />
             <span className="sub">Verra {Math.min(sees, d.catalog.total).toLocaleString("fr-FR")} contact(s)</span>
             <button className="btn" onClick={() => void patch(levelPatch(level, { packSize, fullUntil: until ? new Date(until + "T23:59:59Z").toISOString() : null }), "Accès mis à jour.")}>Enregistrer</button>

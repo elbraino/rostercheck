@@ -8,20 +8,21 @@ export const maskPhone = (p: string) => { const d = p.replace(/[^\d+]/g, ""); re
 const maskEmail = (e: string) => { const [u, dom] = e.split("@"); return `${u.slice(0, 1)}•••@${dom ?? ""}`; };
 
 export async function loadAgentView(token: string): Promise<AgentView | null> {
-  const [agent] = await q<{ id: string; name: string; quota_extra: number; full_until: Date | null; team: boolean }>(
-    "UPDATE rc_agents SET last_view_at = now() WHERE token = $1 RETURNING id, name, quota_extra, full_until, team",
+  const [agent] = await q<{ id: string; name: string; quota_extra: number; full_until: Date | null; team: boolean; hide_agents: boolean }>(
+    "UPDATE rc_agents SET last_view_at = now() WHERE token = $1 RETURNING id, name, quota_extra, full_until, team, hide_agents",
     [token],
   );
   if (!agent) return null;
   // Restricted ("équipe") contacts exist only for team members: no trial, no lock teaser.
   const fullNow = agent.team;
-  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE $1 OR NOT private", [fullNow]))[0].n;
+  // "Sans agents" users never see agent contacts.
+  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts c WHERE ($1 OR NOT c.private) AND NOT ($2 AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent'))", [fullNow, agent.hide_agents]))[0].n;
   const plan = planOf(agent, total);
-  if (plan.plan !== "full" && plan.plan !== "team") await allocateUnlocks(agent.id, plan.visible);
+  if (plan.plan !== "full" && plan.plan !== "team") await allocateUnlocks(agent.id, plan.visible, agent.hide_agents);
   const rows = await q<ContactRow>(
     `SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked
-     FROM rc_contacts c WHERE $2 OR NOT c.private ORDER BY c.created_at, c.name`,
-    [agent.id, fullNow],
+     FROM rc_contacts c WHERE ($2 OR NOT c.private) AND NOT ($3 AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent')) ORDER BY c.created_at, c.name`,
+    [agent.id, fullNow, agent.hide_agents],
   );
   return {
     agent: { name: agent.name },

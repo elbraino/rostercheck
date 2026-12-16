@@ -72,7 +72,7 @@ const CATEGORY_PRIORITY = `CASE result->>'category' WHEN 'tm_profile' THEN 0 WHE
  * Make sure `allowance` contacts are flagged unlocked. Flags are sticky, so what an agent
  * has seen stays visible; new unlocks go to classified players first (best value shown first).
  */
-export async function allocateUnlocks(agentId: string, allowance: number): Promise<void> {
+export async function allocateUnlocks(agentId: string, allowance: number, hideAgents = false): Promise<void> {
   await tx(async (c) => {
     await c.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`agent:${agentId}`]);
     const { rows } = await c.query<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_unlocks WHERE agent_id = $1", [agentId]);
@@ -81,10 +81,10 @@ export async function allocateUnlocks(agentId: string, allowance: number): Promi
     await c.query(
       `INSERT INTO rc_unlocks (agent_id, contact_id)
          SELECT $1, c.id FROM rc_contacts c
-         WHERE c.result IS NOT NULL AND NOT c.private AND NOT EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id)
+         WHERE c.result IS NOT NULL AND NOT c.private AND NOT ($3::boolean AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent')) AND NOT EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id)
          ORDER BY ${CATEGORY_PRIORITY.replace(/result/g, "c.result")}, c.created_at LIMIT $2
        ON CONFLICT DO NOTHING`,
-      [agentId, missing],
+      [agentId, missing, hideAgents],
     );
   });
 }

@@ -25,7 +25,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
   const recent = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_suggestions WHERE agent_id = $1 AND created_at > now() - interval '1 hour'", [agent.id]);
   if ((recent[0]?.n ?? 0) >= 60) return jsonError("Trop de propositions. Réessayez plus tard.", 429);
   const [c] = await q<{ id: string }>(
-    `SELECT c.id FROM rc_contacts c WHERE c.id = $1 AND ($4::boolean OR (NOT c.private AND ($3::boolean OR EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))))`,
+    `SELECT c.id FROM rc_contacts c WHERE c.id = $1 AND NOT ((c.role = 'agent' OR c.enrichment->>'role' = 'agent') AND EXISTS (SELECT 1 FROM rc_agents ha WHERE ha.id = $2 AND ha.hide_agents)) AND ($4::boolean OR (NOT c.private AND ($3::boolean OR EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $2 AND u.contact_id = c.id)))))`,
     [b.contactId, agent.id, agent.full, agent.team],
   );
   if (!c) return jsonError("Introuvable.", 404);

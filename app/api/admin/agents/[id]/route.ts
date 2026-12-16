@@ -14,17 +14,17 @@ export async function GET(req: NextRequest, { params }: Ctx) {
   if (denied) return denied;
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Introuvable.", 404);
-  const [agent] = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; trusted: boolean; created_at: Date; last_view_at: Date | null }>("SELECT * FROM rc_agents WHERE id = $1", [id]);
+  const [agent] = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; trusted: boolean; hide_agents: boolean; created_at: Date; last_view_at: Date | null }>("SELECT * FROM rc_agents WHERE id = $1", [id]);
   if (!agent) return jsonError("Introuvable.", 404);
-  const [{ pub, all, unlocked }] = await q<{ pub: number; all: number; unlocked: number }>(
-    "SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all, (SELECT COUNT(*)::int FROM rc_unlocks WHERE agent_id = $1) AS unlocked FROM rc_contacts", [id]);
+  const [{ pub, all, unlocked, agents }] = await q<{ pub: number; all: number; unlocked: number; agents: number }>(
+    "SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all, COUNT(*) FILTER (WHERE NOT private AND (role = 'agent' OR enrichment->>'role' = 'agent'))::int AS agents, (SELECT COUNT(*)::int FROM rc_unlocks WHERE agent_id = $1) AS unlocked FROM rc_contacts", [id]);
   const contacts = req.nextUrl.searchParams.get("contacts") === "1"
     ? await q<ContactRow>(`SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked FROM rc_contacts c ORDER BY c.created_at, c.name`, [id])
     : [];
   const codes = await q("SELECT id, code_hint, kind, quota, days, label, revoked, redeemed_at, created_at FROM rc_codes WHERE agent_id = $1 OR redeemed_by = $1 ORDER BY created_at DESC", [id]);
   return ok({
-    agent: { id: agent.id, name: agent.name, email: agent.email, token: agent.token, quotaExtra: agent.quota_extra, fullUntil: agent.full_until, team: agent.team, trusted: agent.trusted, lastViewAt: agent.last_view_at, unlocked },
-    catalog: { total: all, team: all - pub },
+    agent: { id: agent.id, name: agent.name, email: agent.email, token: agent.token, quotaExtra: agent.quota_extra, fullUntil: agent.full_until, team: agent.team, trusted: agent.trusted, hideAgents: agent.hide_agents, lastViewAt: agent.last_view_at, unlocked },
+    catalog: { total: all, team: all - pub, agents },
     plan: planOf(agent, agent.team ? all : pub),
     contacts: contacts.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, phones: c.phones, emails: c.emails, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, unlocked: c.unlocked, private: c.private, enrichment: c.enrichment })),
     codes,
@@ -37,7 +37,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   if (denied) return denied;
   const { id } = await params;
   if (!isUuid(id)) return jsonError("Introuvable.", 404);
-  const b = await readJson<{ name?: string; email?: string | null; rotateToken?: boolean; quotaExtra?: number; fullUntil?: string | null; team?: boolean; trusted?: boolean }>(req);
+  const b = await readJson<{ name?: string; email?: string | null; rotateToken?: boolean; quotaExtra?: number; fullUntil?: string | null; team?: boolean; trusted?: boolean; hideAgents?: boolean }>(req);
   if (!b) return jsonError("Requête invalide.", 400);
   const sets: string[] = [];
   const vals: unknown[] = [id];
@@ -57,6 +57,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
   if (typeof b.team === "boolean") add("team", b.team);
   if (typeof b.trusted === "boolean") add("trusted", b.trusted);
+  if (typeof b.hideAgents === "boolean") add("hide_agents", b.hideAgents);
   if (!sets.length) return jsonError("Rien à modifier.", 400);
   const rows = await q(`UPDATE rc_agents SET ${sets.join(", ")} WHERE id = $1 RETURNING id`, vals);
   return rows.length ? ok({ ok: true }) : jsonError("Introuvable.", 404);

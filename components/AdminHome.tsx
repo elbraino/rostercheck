@@ -170,29 +170,31 @@ function Reports() {
 }
 
 type Catalog = { total: number; team: number };
-type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; unlocked: number; views7: number; contacts7: number; plan: AgentPlan };
-type Level = "trial" | "pack" | "full" | "team";
+type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; hideAgents: boolean; unlocked: number; views7: number; contacts7: number; plan: AgentPlan };
+type Level = "trial" | "pack" | "full" | "full_noagent" | "team";
 
-export function levelOf(u: { team: boolean; fullUntil: string | null; quotaExtra: number }): Level {
+export function levelOf(u: { team: boolean; fullUntil: string | null; quotaExtra: number; hideAgents?: boolean }): Level {
   if (u.team) return "team";
-  if (u.fullUntil && new Date(u.fullUntil).getTime() > Date.now()) return "full";
+  if (u.fullUntil && new Date(u.fullUntil).getTime() > Date.now()) return u.hideAgents ? "full_noagent" : "full";
   return u.quotaExtra > 0 ? "pack" : "trial";
 }
 
 /** PATCH body that puts a user on a given access level. */
 export function levelPatch(level: Level, opts: { packSize?: number; fullUntil?: string | null } = {}) {
   switch (level) {
-    case "team": return { team: true, fullUntil: null };
-    case "full": return { team: false, fullUntil: opts.fullUntil ?? "2200-01-01T00:00:00Z" };
-    case "pack": return { team: false, fullUntil: null, quotaExtra: Math.max(1, opts.packSize ?? 50) };
-    default: return { team: false, fullUntil: null, quotaExtra: 0 };
+    case "team": return { team: true, fullUntil: null, hideAgents: false };
+    case "full": return { team: false, fullUntil: opts.fullUntil ?? "2200-01-01T00:00:00Z", hideAgents: false };
+    case "full_noagent": return { team: false, fullUntil: opts.fullUntil ?? "2200-01-01T00:00:00Z", hideAgents: true };
+    case "pack": return { team: false, fullUntil: null, quotaExtra: Math.max(1, opts.packSize ?? 50), hideAgents: false };
+    default: return { team: false, fullUntil: null, quotaExtra: 0, hideAgents: false };
   }
 }
 
 export const LEVELS: { key: Level; label: string; help: string }[] = [
   { key: "trial", label: "Essai", help: "5 contacts" },
   { key: "pack", label: "Pack", help: "5 + N contacts" },
-  { key: "full", label: "Complet", help: "Tout le carnet, hors contacts équipe" },
+  { key: "full", label: "Complet", help: "Tout le carnet (agents compris), hors contacts équipe" },
+  { key: "full_noagent", label: "Complet sans agents", help: "Tout le carnet sauf les agents, hors contacts équipe" },
   { key: "team", label: "🔒 Équipe", help: "Tout, y compris les contacts équipe" },
 ];
 
@@ -202,7 +204,7 @@ export default function AdminHome() {
   const [needLogin, setNeedLogin] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [access, setAccess] = useState<"trial" | "full" | "team">("team");
+  const [access, setAccess] = useState<"trial" | "full" | "full_noagent" | "team">("team");
   const [q, setQ] = useState("");
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
@@ -262,6 +264,7 @@ export default function AdminHome() {
             <select className="field" style={{ flex: 1 }} value={access} onChange={(e) => setAccess(e.target.value as typeof access)} aria-label="Accès">
               <option value="team">🔒 Équipe (tout)</option>
               <option value="full">Complet (hors équipe)</option>
+              <option value="full_noagent">Complet sans agents</option>
               <option value="trial">Essai (5 contacts)</option>
             </select>
             <button className="btn" disabled={!name.trim()}>Créer</button>

@@ -74,7 +74,8 @@ export async function newsFor(c: ContactRow): Promise<NewsItem[]> {
 export async function refreshNews(limit: number): Promise<{ checked: number; withNews: number }> {
   const rows = await q<ContactRow>(
     `SELECT * FROM rc_contacts
-     WHERE result->>'category' IN ('tm_profile','to_verify') AND result->>'profile' IN ('player','coach')
+     WHERE result->>'category' = 'tm_profile' AND result->>'profile' IN ('player','coach')
+       AND COALESCE(role, 'unknown') NOT IN ('agent','director','scout','staff')
        AND (news_checked_at IS NULL OR news_checked_at < now() - interval '20 hours')
      ORDER BY news_checked_at NULLS FIRST, created_at LIMIT $1`,
     [limit],

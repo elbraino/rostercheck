@@ -115,6 +115,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact
 ALTER TABLE rc_suggestions ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news_checked_at timestamptz;
+UPDATE rc_contacts SET news = NULL WHERE news IS NOT NULL AND (result->>'category' IS DISTINCT FROM 'tm_profile' OR COALESCE(role, 'unknown') IN ('agent','director','scout','staff'));
 -- One-off backfill of the history: AI changes applied automatically before it was recorded.
 INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)
   SELECT gen_random_uuid(), c.id, 'ia', 'agent', c.representation::text, 'approved', COALESCE((c.representation->>'checkedAt')::timestamptz, now()), COALESCE((c.representation->>'checkedAt')::timestamptz, now()), true

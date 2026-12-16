@@ -191,6 +191,20 @@ export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
 }
 
 /** Current club of a coach (open career spell), matched on exact birth date. */
+/** Portrait from API-Football, only on an exact birth-date match (players, then coaches). */
+export async function afPhoto(name: string, birthDate: string, coach: boolean): Promise<string | null> {
+  const term = searchTerm(name);
+  if (!term) return null;
+  if (!coach) {
+    const c = (await searchProfiles(name)).find((p) => p.birth?.date === birthDate && p.score >= 0.6 && p.photo);
+    if (c?.photo) return c.photo;
+  }
+  type Coach = { name: string; firstname?: string | null; lastname?: string | null; photo?: string | null; birth?: { date: string | null } };
+  const rows = await call<Coach[]>("coachs", { search: term });
+  const m = rows.find((x) => x.birth?.date === birthDate && x.photo && nameSimilarity(name, x.name ?? `${x.firstname ?? ""} ${x.lastname ?? ""}`) >= 0.6);
+  return m?.photo ?? null;
+}
+
 export async function coachCurrent(name: string, birthDate: string): Promise<{ team: string; since: string | null } | null> {
   const term = searchTerm(name);
   if (!term) return null;

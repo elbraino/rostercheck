@@ -15,7 +15,7 @@ export const PROFILE_LABEL: Record<Profile, string> = {
 };
 
 /** Quick filters an agent actually uses: who is this person today. */
-type Filter = "verified" | "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "verify" | "none" | "team" | "pending";
+type Filter = "verified" | "all" | "player" | "coach" | "official" | "ex_player" | "agents" | "news" | "verify" | "none" | "team" | "pending";
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Tous" },
   { key: "verified", label: "✓ Identité vérifiée" },
@@ -24,6 +24,7 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: "official", label: "💼 Dirigeants" },
   { key: "ex_player", label: "🎖️ Anciens joueurs" },
   { key: "agents", label: "🤝 Agents" },
+  { key: "news", label: "📰 Dans l'actu" },
   { key: "verify", label: "À vérifier" },
   { key: "none", label: "Sans fiche TM" },
   { key: "team", label: "🔒 Équipe" },
@@ -43,6 +44,7 @@ export type TableRow = {
   representation?: import("@/lib/types").Representation | null;
   verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
   masked?: { phones: string[]; emails: string[] } | null;
+  news?: import("@/lib/news").NewsItem[] | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -99,6 +101,7 @@ function matches(r: TableRow, f: Filter): boolean {
   switch (f) {
     case "all": return true;
     case "agents": return r.role === "agent";
+    case "news": return Boolean(r.news?.length);
     case "verify": return needsCheck(r);
     case "team": return Boolean(r.team);
     case "verified": return r.state === "open" && verifyLevel(r.result, r.verified) !== "none";
@@ -460,6 +463,13 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <RepLine r={r} onSuggest={onSuggest} />
+        {r.news?.length ? (
+          <ul className="news">
+            {r.news.slice(0, 2).map((n) => (
+              <li key={n.url}><span aria-hidden="true">📰</span> <a href={n.url} target="_blank" rel="noopener noreferrer">{n.title}</a> <span className="sub">{[n.source, new Date(n.at).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit" })].filter(Boolean).join(" · ")}</span></li>
+            ))}
+          </ul>
+        ) : null}
         <Reach r={r} onReport={onReport} onTrack={onTrack} onReveal={onReveal} />
         {onSuggest && <div className="suggest"><SuggestLink r={r} onSuggest={onSuggest} /></div>}
         {x.transfermarktUrl2 && <a className="alt-link" href={x.transfermarktUrl2} target="_blank" rel="noopener noreferrer">Autre fiche Transfermarkt (joueur / entraîneur)</a>}

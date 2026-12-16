@@ -1,3 +1,4 @@
+import { freshNews } from "./news";
 import { allocateUnlocks, planOf } from "./access";
 import type { ContactRow } from "./contacts";
 import { q } from "./db";
@@ -32,7 +33,7 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
     salesContact: process.env.SALES_CONTACT ?? null,
     contacts: rows.map((r) => {
       const open = plan.plan === "full" || plan.plan === "team" || r.unlocked;
-      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: [], emails: [], masked: open ? { phones: r.phones.map(maskPhone), emails: r.emails.map(maskEmail) } : null, locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null };
+      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: [], emails: [], masked: open ? { phones: r.phones.map(maskPhone), emails: r.emails.map(maskEmail) } : null, locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null, news: open && process.env.NEWS_PUBLIC === "1" ? freshNews(r.news) : null };
     }),
   };
 }

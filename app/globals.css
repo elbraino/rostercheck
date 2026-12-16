@@ -332,3 +332,7 @@ tr.is-sel td { background: var(--pitch-2); }
 .kbadge.k-director { background: #efe9f7; } .kbadge.k-agent { background: #fdf0dc; } .kbadge.k-scout { background: #e5f4f4; }
 .kbadge.k-staff, .kbadge.k-club { background: #eef0ee; }
 @media (max-width: 640px) { .kbadge { width: 20px; height: 20px; font-size: 11px; } }
+
+/* Recent headlines on a card */
+.news { list-style: none; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #fff8e8; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.4; }
+.news a { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(15,29,23,.25); }

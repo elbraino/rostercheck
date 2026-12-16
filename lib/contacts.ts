@@ -22,6 +22,7 @@ export type ContactRow = {
   enrichment: import("./types").Enrichment | null;
   representation: import("./types").Representation | null;
   club_check: import("./clubcheck").ClubCheck | null;
+  news: import("./news").NewsItem[] | null;
   excluded_qids: string[] | null;
   verified: Verified | null;
   pin_wikidata: string | null;

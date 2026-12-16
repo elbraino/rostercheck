@@ -6,6 +6,7 @@ import { enrichConfigured, enrichContact } from "@/lib/enrich";
 import { pickPlayers, processRepresentation } from "@/lib/represent";
 import { runClubCheck } from "@/lib/clubcheck";
 import { backfillAfPhotos } from "@/lib/photos";
+import { refreshNews } from "@/lib/news";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -26,7 +27,9 @@ export async function GET(req: NextRequest) {
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
   // Portraits for newly identified contacts (API-Football, independent of the AI key).
   const photos = await backfillAfPhotos(8).catch(() => null);
-  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing", photos });
+  // Headlines for players and coaches (Google News, free), each once a day.
+  const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch(() => null);
+  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing", photos, news });
   // First use of the AI budget: current club of players from Transfermarkt (source of truth).
   // Never checked first, then any active player not re-checked for 14 days.
   const stale = await q<ContactRow>(

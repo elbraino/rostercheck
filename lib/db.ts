@@ -113,6 +113,8 @@ ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
 ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent','verify'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
 ALTER TABLE rc_suggestions ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news jsonb;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news_checked_at timestamptz;
 -- One-off backfill of the history: AI changes applied automatically before it was recorded.
 INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)
   SELECT gen_random_uuid(), c.id, 'ia', 'agent', c.representation::text, 'approved', COALESCE((c.representation->>'checkedAt')::timestamptz, now()), COALESCE((c.representation->>'checkedAt')::timestamptz, now()), true

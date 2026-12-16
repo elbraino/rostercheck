@@ -5,6 +5,7 @@ import { q } from "@/lib/db";
 import { enrichConfigured, enrichContact } from "@/lib/enrich";
 import { pickPlayers, processRepresentation } from "@/lib/represent";
 import { runClubCheck } from "@/lib/clubcheck";
+import { backfillAfPhotos } from "@/lib/photos";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -23,7 +24,9 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? "";
   const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
-  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing" });
+  // Portraits for newly identified contacts (API-Football, independent of the AI key).
+  const photos = await backfillAfPhotos(8).catch(() => null);
+  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing", photos });
   const daily = Number(process.env.ENRICH_DAILY ?? 800);
   const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
   if (today >= daily) return ok({ skipped: "daily cap", today });

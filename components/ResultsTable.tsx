@@ -19,11 +19,11 @@ type Filter = "verified" | "all" | "player" | "coach" | "official" | "ex_player"
 const FILTERS: { key: Filter; label: string }[] = [
   { key: "all", label: "Tous" },
   { key: "verified", label: "✓ Identité vérifiée" },
-  { key: "player", label: "Joueurs" },
-  { key: "coach", label: "Entraîneurs" },
-  { key: "official", label: "Dirigeants" },
-  { key: "ex_player", label: "Anciens joueurs" },
-  { key: "agents", label: "Agents" },
+  { key: "player", label: "⚽ Joueurs" },
+  { key: "coach", label: "📋 Entraîneurs" },
+  { key: "official", label: "💼 Dirigeants" },
+  { key: "ex_player", label: "🎖️ Anciens joueurs" },
+  { key: "agents", label: "🤝 Agents" },
   { key: "verify", label: "À vérifier" },
   { key: "none", label: "Sans fiche TM" },
   { key: "team", label: "🔒 Équipe" },
@@ -73,6 +73,26 @@ function matchesAdv(r: TableRow, a: Adv): boolean {
   if (a.status === "injured" && !/bless/i.test(st)) return false;
   if (a.status === "active" && !(x.profile === "player" && x.currentClub)) return false;
   return true;
+}
+
+/** One small pictogram per kind of contact, so a list can be scanned at a glance. */
+const KIND_ICON: Record<string, { i: string; t: string }> = {
+  player: { i: "⚽", t: "Joueur" }, ex_player: { i: "🎖️", t: "Ancien joueur" }, coach: { i: "📋", t: "Entraîneur" },
+  director: { i: "💼", t: "Dirigeant" }, agent: { i: "🤝", t: "Agent" }, scout: { i: "🔭", t: "Recruteur / scout" },
+  staff: { i: "🧰", t: "Staff" }, club: { i: "🏟️", t: "Club" },
+};
+function kindOf(r: TableRow): string | null {
+  const p = r.state === "open" && (r.result?.category === "tm_profile" || r.result?.category === "to_verify") ? r.result?.profile : null;
+  if (p === "player" || p === "ex_player" || p === "coach") return p;
+  if (p === "official") return r.role === "agent" ? "agent" : "director";
+  if (r.role === "player" && p !== "deceased") return "player";
+  return r.role && KIND_ICON[r.role] ? r.role : null;
+}
+function KindBadge({ r }: { r: TableRow }) {
+  const k = kindOf(r);
+  if (!k) return null;
+  const { i, t } = KIND_ICON[k];
+  return <span className={`kbadge k-${k}`} title={t} aria-label={t}>{i}</span>;
 }
 
 function matches(r: TableRow, f: Filter): boolean {
@@ -373,7 +393,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
     return (
       <li className={`ccard${r.state === "locked" ? " is-locked" : ""}${selected ? " is-sel" : ""}`}>
         {pick}
-        <div className="avatar p-none">{r.state === "locked" ? "🔒" : initials(r.name)}</div>
+        <div className="av-wrap"><div className="avatar p-none">{r.state === "locked" ? "🔒" : initials(r.name)}</div><KindBadge r={r} /></div>
         <div className="cbody">
           <div className="cname">{r.name}</div>
           {roleLabel && <div className="cmeta">{roleLabel}</div>}
@@ -391,9 +411,12 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
   return (
     <li className={`ccard${selected ? " is-sel" : ""}`}>
       {pick}
-      <div className={`avatar p-${profile ?? "none"}`}>
-        {initials(identified ?? r.name)}
-        {x.photo && <img src={x.photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+      <div className="av-wrap">
+        <div className={`avatar p-${profile ?? "none"}`}>
+          {initials(identified ?? r.name)}
+          {x.photo && <img src={x.photo} alt="" loading="lazy" referrerPolicy="no-referrer" onError={(e) => { e.currentTarget.style.display = "none"; }} />}
+        </div>
+        <KindBadge r={r} />
       </div>
       <div className="cbody">
         <div className="ctop">

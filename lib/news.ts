@@ -56,7 +56,7 @@ export async function newsFor(c: ContactRow): Promise<NewsItem[]> {
   for (const n of found.sort((a, b) => b.at.localeCompare(a.at))) {
     const t = fold(n.text);
     const words = new Set(tokens(n.text));
-    if (!words.has(last)) continue;
+    if (!new Set(tokens(n.title)).has(last)) continue; // surname must be in the headline itself
     const clubHit = clubToks.length > 0 && clubToks.some((k) => words.has(k));
     if (!words.has(first) && !clubHit) continue;
     if (!clubHit && !FOOTBALL.test(t)) continue;
@@ -80,6 +80,7 @@ export async function refreshNews(limit: number): Promise<{ checked: number; wit
     [limit],
   );
   let withNews = 0;
+  if (!rows.length) return { checked: 0, withNews };
   for (const c of rows) {
     let items: NewsItem[];
     try { items = await newsFor(c); } catch { break; } // source unavailable: retry on next run

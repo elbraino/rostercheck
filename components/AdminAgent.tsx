@@ -37,7 +37,7 @@ import { AdminTopbar, LEVELS, levelOf, levelPatch, planBadge } from "./AdminHome
 
 type Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = {
-  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; hideAgents: boolean; termsAcceptedAt: string | null; lastViewAt: string | null; unlocked: number };
+  agent: { id: string; name: string; email: string | null; token: string; quotaExtra: number; fullUntil: string | null; team: boolean; trusted: boolean; hideAgents: boolean; showNews: boolean; termsAcceptedAt: string | null; lastViewAt: string | null; unlocked: number };
   catalog: { total: number; team: number; agents?: number };
   plan: AgentPlan;
   codes: Code[];
@@ -143,10 +143,14 @@ export default function AdminAgent({ id }: { id: string }) {
         </section>
 
         <section className="card">
-          <h2>Corrections de cet utilisateur</h2>
+          <h2>Options de cet utilisateur</h2>
           <label className="row" style={{ gap: 8 }}>
             <input type="checkbox" checked={d.agent.trusted} onChange={(e) => void patch({ trusted: e.target.checked }, e.target.checked ? "Ses corrections s'appliqueront automatiquement." : "Ses corrections passeront par la validation.")} />
             <span><b>Appliquer automatiquement</b> ses corrections (nom, club, représentant) et ses signalements de numéro erroné, sans validation admin.</span>
+          </label>
+          <label className="row" style={{ gap: 8, marginTop: 8 }}>
+            <input type="checkbox" checked={d.agent.showNews} onChange={(e) => void patch({ showNews: e.target.checked }, e.target.checked ? "L'actualité des joueurs est affichée pour cet utilisateur." : "L'actualité est masquée pour cet utilisateur.")} />
+            <span><b>📰 Actualité des joueurs et entraîneurs</b> : titres de presse des 7 derniers jours et filtre « Dans l&apos;actu ».</span>
           </label>
         </section>
 

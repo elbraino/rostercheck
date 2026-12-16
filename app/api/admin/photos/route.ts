@@ -18,7 +18,7 @@ export async function POST(req: NextRequest) {
     const limit = Math.min(Number(req.nextUrl.searchParams.get("limit")) || 30, 60);
     const todo = await q<{ id: string; name: string; birth: string; profile: string | null }>(
       `SELECT id, COALESCE(result->>'matchedName', name) AS name, result->>'birthDate' AS birth, result->>'profile' AS profile FROM rc_contacts
-       WHERE result->>'category' IN ('tm_profile','to_verify') AND COALESCE(result->>'photo', '') = '' AND result->>'birthDate' ~ '^\d{4}-\d{2}-\d{2}$'
+       WHERE result->>'category' IN ('tm_profile','to_verify') AND COALESCE(result->>'photo', '') = '' AND result->>'birthDate' ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
          AND COALESCE(result->>'profile', '') <> 'deceased' AND result->>'afPhotoTried' IS NULL
        ORDER BY CASE result->>'profile' WHEN 'player' THEN 0 WHEN 'coach' THEN 1 WHEN 'official' THEN 2 ELSE 3 END, created_at LIMIT $1`, [limit]);
     let n = 0;

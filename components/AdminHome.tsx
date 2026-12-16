@@ -221,7 +221,7 @@ function Reports() {
 }
 
 type Catalog = { total: number; team: number };
-type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; hideAgents: boolean; unlocked: number; views7: number; contacts7: number; plan: AgentPlan };
+type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; hideAgents: boolean; showNews: boolean; unlocked: number; views7: number; contacts7: number; plan: AgentPlan };
 type Level = "trial" | "pack" | "full" | "full_noagent" | "team";
 
 export function levelOf(u: { team: boolean; fullUntil: string | null; quotaExtra: number; hideAgents?: boolean }): Level {
@@ -334,7 +334,7 @@ export default function AdminHome() {
           {!users ? <p className="sub">Chargement…</p> : users.length === 0 ? <p className="sub">Aucun utilisateur pour l'instant.</p> : (
             <div className="table-wrap">
               <table>
-                <thead><tr><th>Utilisateur</th><th>Accès</th><th>Voit</th><th>7 jours</th><th className="hide-sm">Dernière visite</th><th>Lien</th></tr></thead>
+                <thead><tr><th>Utilisateur</th><th>Accès</th><th>Voit</th><th title="Actualité des joueurs">📰 Actu</th><th>7 jours</th><th className="hide-sm">Dernière visite</th><th>Lien</th></tr></thead>
                 <tbody>
                   {shown.map((u) => (
                     <tr key={u.id}>
@@ -345,6 +345,7 @@ export default function AdminHome() {
                         </select>
                       </td>
                       <td data-label="Voit" className="mono">{u.plan.visible.toLocaleString("fr-FR")} / {u.plan.total.toLocaleString("fr-FR")}</td>
+                      <td data-label="📰 Actu"><label className="row" style={{ gap: 6 }} title="Afficher l'actualité des joueurs à cet utilisateur"><input type="checkbox" checked={u.showNews} onChange={async (e) => { const on = e.target.checked; await api(`/api/admin/agents/${u.id}`, { method: "PATCH", json: { showNews: on } }); setInfo(`Actualité ${on ? "activée" : "désactivée"} pour ${u.name}.`); await load(); }} /><span className="sub">{u.showNews ? "Oui" : "Non"}</span></label></td>
                       <td data-label="7 jours" className="sub mono" title="Visites · contacts appelés / écrits">{u.views7} 👁 · {u.contacts7} 📞</td>
                       <td className="hide-sm sub mono">{u.lastViewAt ? new Date(u.lastViewAt).toLocaleString("fr-FR") : "jamais"}</td>
                       <td data-label="Lien" className="row" style={{ gap: 6 }}>

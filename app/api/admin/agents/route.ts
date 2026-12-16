@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const [{ pub, all, pubNa, allNa }] = await q<{ pub: number; all: number; pubNa: number; allNa: number }>(`SELECT COUNT(*) FILTER (WHERE NOT private)::int AS pub, COUNT(*)::int AS all,
     COUNT(*) FILTER (WHERE NOT private AND NOT (COALESCE(role, '') = 'agent' OR COALESCE(enrichment->>'role', '') = 'agent'))::int AS "pubNa", COUNT(*) FILTER (WHERE NOT (COALESCE(role, '') = 'agent' OR COALESCE(enrichment->>'role', '') = 'agent'))::int AS "allNa" FROM rc_contacts`);
-  const rows = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; hide_agents: boolean; created_at: Date; last_view_at: Date | null; unlocked: number; views7: number; contacts7: number }>(
+  const rows = await q<{ id: string; name: string; email: string | null; token: string; quota_extra: number; full_until: Date | null; team: boolean; hide_agents: boolean; show_news: boolean; created_at: Date; last_view_at: Date | null; unlocked: number; views7: number; contacts7: number }>(
     `SELECT a.*, (SELECT COUNT(*)::int FROM rc_unlocks u WHERE u.agent_id = a.id) AS unlocked,
        (SELECT COUNT(*)::int FROM rc_events e WHERE e.agent_id = a.id AND e.kind = 'view' AND e.created_at > now() - interval '7 days') AS views7,
        (SELECT COUNT(*)::int FROM rc_events e WHERE e.agent_id = a.id AND e.kind IN ('call','whatsapp','email') AND e.created_at > now() - interval '7 days') AS contacts7
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   );
   return ok({
     catalog: { total: all, team: all - pub },
-    agents: rows.map((a) => ({ id: a.id, name: a.name, email: a.email, token: a.token, createdAt: a.created_at, lastViewAt: a.last_view_at, team: a.team, hideAgents: a.hide_agents, quotaExtra: a.quota_extra, fullUntil: a.full_until, unlocked: a.unlocked, views7: a.views7, contacts7: a.contacts7, plan: planOf(a, a.hide_agents ? (a.team ? allNa : pubNa) : a.team ? all : pub) })),
+    agents: rows.map((a) => ({ id: a.id, name: a.name, email: a.email, token: a.token, createdAt: a.created_at, lastViewAt: a.last_view_at, team: a.team, hideAgents: a.hide_agents, showNews: a.show_news, quotaExtra: a.quota_extra, fullUntil: a.full_until, unlocked: a.unlocked, views7: a.views7, contacts7: a.contacts7, plan: planOf(a, a.hide_agents ? (a.team ? allNa : pubNa) : a.team ? all : pub) })),
   });
 }
 

@@ -105,6 +105,8 @@ export async function processRepresentation(c: ContactRow): Promise<"applied" | 
     if (isReliable(p)) {
       const { confidence: _c, ...rest } = p;
       await q("UPDATE rc_contacts SET representation = $2, rep_checked_at = now() WHERE id = $1", [c.id, JSON.stringify({ ...rest, origin: "web", checkedAt: new Date().toISOString() })]);
+      // Keep a trace in the feedback history (applied automatically: reliable, recent source).
+      await q("INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, resolved_at, auto) VALUES ($1,$2,'ia','agent',$3,'approved',now(),true)", [crypto.randomUUID(), c.id, JSON.stringify(p)]).catch(() => undefined);
       return "applied";
     }
     await q("UPDATE rc_contacts SET rep_checked_at = now() WHERE id = $1", [c.id]);

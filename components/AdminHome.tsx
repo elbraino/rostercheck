@@ -135,6 +135,56 @@ function Suggestions() {
   );
 }
 
+type Fb = { id: string; type: "suggestion" | "report"; source: "agent" | "ia"; kind: string; value: string; status: string; auto: boolean; at: string; resolvedAt: string | null; contactId: string; name: string; by: string | null };
+const FB_STATUS: Record<string, string> = { open: "⏳ À traiter", approved: "✓ Appliqué", rejected: "✗ Rejeté", removed: "✓ Numéro retiré", dismissed: "✗ Ignoré" };
+
+/** Always visible: what users and the AI sent back, and what became of it. */
+function FeedbackHistory() {
+  const [items, setItems] = useState<Fb[] | null>(null);
+  const [days, setDays] = useState(30);
+  const [src, setSrc] = useState<"all" | "agent" | "ia">("agent");
+  const [n, setN] = useState(50);
+  const load = useCallback(async () => { try { setItems((await api<{ items: Fb[] }>(`/api/admin/feedback?days=${days}`)).items); } catch { setItems([]); } }, [days]);
+  useEffect(() => { void load(); }, [load]);
+  const shown = (items ?? []).filter((x) => src === "all" || x.source === src);
+  const open = (items ?? []).filter((x) => x.status === "open").length;
+  const label = (x: Fb) => x.type === "report" ? "Numéro erroné" : (KIND as Record<string, string>)[x.kind] ?? x.kind;
+  return (
+    <section className="card">
+      <div className="row" style={{ marginBottom: 10 }}>
+        <h2 style={{ margin: 0 }}>Retours des utilisateurs et de l&apos;IA</h2>
+        <span className="sub">{open ? `${open} à traiter (ci-dessus)` : "Rien à traiter"}</span>
+        <span className="spacer" />
+        <div className="chips" style={{ margin: 0 }}>
+          {(["agent", "ia", "all"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => { setSrc(k); setN(50); }}>{k === "agent" ? "Utilisateurs" : k === "ia" ? "IA" : "Tout"}<span className="chip-n">{(items ?? []).filter((x) => k === "all" || x.source === k).length}</span></button>)}
+        </div>
+        <select className="field" style={{ maxWidth: 130 }} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
+          <option value={7}>7 jours</option><option value={30}>30 jours</option><option value={90}>90 jours</option><option value={365}>1 an</option>
+        </select>
+      </div>
+      {!items ? <p className="sub">Chargement…</p> : shown.length === 0 ? <p className="sub">Aucun retour {src === "agent" ? "des utilisateurs" : src === "ia" ? "de l'IA" : ""} sur la période.</p> : (
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Quand</th><th>Contact</th><th>Retour</th><th>De</th><th>Résultat</th></tr></thead>
+            <tbody>
+              {shown.slice(0, n).map((x) => (
+                <tr key={x.type + x.id}>
+                  <td className="mono sub" style={{ whiteSpace: "nowrap" }}>{new Date(x.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
+                  <td className="who">{x.name}</td>
+                  <td><span className="sub">{label(x)} :</span> {x.type === "report" ? <span className="mono">{x.value}</span> : showValue(x)}</td>
+                  <td className="sub">{x.source === "ia" ? "IA (recherche web)" : x.by ?? "Utilisateur supprimé"}</td>
+                  <td className="sub" style={{ whiteSpace: "nowrap" }}>{FB_STATUS[x.status] ?? x.status}{x.auto && x.status === "approved" ? " · auto" : ""}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {shown.length > n && <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setN(n + 100)}>Voir plus ({shown.length - n})</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function Reports() {
   const [list, setList] = useState<Report[] | null>(null);
   const load = useCallback(async () => { try { setList((await api<{ reports: Report[] }>("/api/admin/reports")).reports); } catch { setList([]); } }, []);
@@ -247,6 +297,7 @@ export default function AdminHome() {
         )}
         <Suggestions />
         <Reports />
+        <FeedbackHistory />
 
         <section className="card">
           <h2>Nouvel utilisateur</h2>

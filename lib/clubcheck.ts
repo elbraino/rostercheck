@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import type { ContactRow } from "./contacts";
 import { q } from "./db";
 import type { ContactResult } from "./types";
@@ -109,6 +110,8 @@ export async function runClubCheck(c: ContactRow): Promise<{ name: string; befor
     const before = c.result?.statusText ?? null;
     const next = c.result ? applyClubCheck(c.result, cc) : null;
     await q("UPDATE rc_contacts SET club_check = $2, result = COALESCE($3::jsonb, result) WHERE id = $1", [c.id, JSON.stringify(cc), next ? JSON.stringify(next) : null]);
+    if (next?.statusText && next.statusText !== before)
+      await q("INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, resolved_at, auto) VALUES ($1,$2,'ia','club',$3,'approved',now(),true)", [crypto.randomUUID(), c.id, `${next.statusText}${before ? ` (avant : ${before})` : ""}`]).catch(() => undefined);
     return { name: c.name, before, after: next?.statusText ?? null, confidence: p.confidence };
   } catch (e) {
     return { name: c.name, error: e instanceof Error ? e.message : String(e) };

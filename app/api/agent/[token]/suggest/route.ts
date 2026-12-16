@@ -34,7 +34,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     const ins = await q("INSERT INTO rc_suggestions (id, contact_id, agent_id, source, kind, value) VALUES ($1,$2,$3,'agent',$4,$5) ON CONFLICT DO NOTHING RETURNING id",
       [sid, c.id, agent.id, i.kind, i.value!.trim().slice(0, i.kind === "note" || i.kind === "agent" ? 500 : 120)]);
     // Trusted users (e.g. the owner): changes apply at once, notes stay in the queue for reading.
-    if (agent.trusted && ins.length && i.kind !== "note") await resolveSuggestion(sid, "approve");
+    if (agent.trusted && ins.length && i.kind !== "note") { await resolveSuggestion(sid, "approve"); await q("UPDATE rc_suggestions SET auto = true WHERE id = $1", [sid]); }
   }
   await logEvent(req, agent.id, "suggest", c.id, items.map((i) => `${i.kind}: ${i.value}`).join(" | "));
   return ok({ ok: true, applied: agent.trusted });

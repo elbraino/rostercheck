@@ -112,6 +112,14 @@ CREATE TABLE IF NOT EXISTS rc_suggestions (
 ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
 ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent','verify'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
+ALTER TABLE rc_suggestions ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAULT false;
+-- One-off backfill of the history: AI changes applied automatically before it was recorded.
+INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)
+  SELECT gen_random_uuid(), c.id, 'ia', 'agent', c.representation::text, 'approved', COALESCE((c.representation->>'checkedAt')::timestamptz, now()), COALESCE((c.representation->>'checkedAt')::timestamptz, now()), true
+  FROM rc_contacts c WHERE c.representation->>'origin' = 'web' AND NOT EXISTS (SELECT 1 FROM rc_suggestions s WHERE s.contact_id = c.id AND s.kind = 'agent' AND s.auto);
+INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)
+  SELECT gen_random_uuid(), c.id, 'ia', 'club', 'Transfermarkt : ' || COALESCE(c.club_check->>'club', c.club_check->>'status', '?'), 'approved', COALESCE((c.club_check->>'checkedAt')::timestamptz, now()), COALESCE((c.club_check->>'checkedAt')::timestamptz, now()), true
+  FROM rc_contacts c WHERE c.club_check IS NOT NULL AND c.club_check->>'confidence' IS DISTINCT FROM 'low' AND NOT EXISTS (SELECT 1 FROM rc_suggestions s WHERE s.contact_id = c.id AND s.kind = 'club' AND s.auto);
 
 CREATE TABLE IF NOT EXISTS rc_events (
   id          bigserial PRIMARY KEY,

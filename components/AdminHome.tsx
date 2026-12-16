@@ -193,7 +193,7 @@ export function levelPatch(level: Level, opts: { packSize?: number; fullUntil?: 
 export const LEVELS: { key: Level; label: string; help: string }[] = [
   { key: "trial", label: "Essai", help: "5 contacts" },
   { key: "pack", label: "Pack", help: "5 + N contacts" },
-  { key: "full", label: "Complet", help: "Tout le carnet (agents compris), hors contacts équipe" },
+  { key: "full", label: "Complet", help: "Tout le carnet, agents compris, hors contacts équipe" },
   { key: "full_noagent", label: "Complet sans agents", help: "Tout le carnet sauf les agents, hors contacts équipe" },
   { key: "team", label: "🔒 Équipe", help: "Tout, y compris les contacts équipe" },
 ];

@@ -15,14 +15,16 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
   if (!agent) return null;
   // Restricted ("équipe") contacts exist only for team members: no trial, no lock teaser.
   const fullNow = agent.team;
-  // "Sans agents" users never see agent contacts.
-  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts c WHERE ($1 OR NOT c.private) AND NOT ($2 AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent'))", [fullNow, agent.hide_agents]))[0].n;
+  // Agent contacts: only "Complet" and "Équipe" see them (never trial/pack, never "Complet sans agents").
+  const isFull = agent.team || (agent.full_until !== null && agent.full_until.getTime() > Date.now());
+  const hideAgents = agent.hide_agents || !isFull;
+  const total = (await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts c WHERE ($1 OR NOT c.private) AND NOT ($2 AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent'))", [fullNow, hideAgents]))[0].n;
   const plan = planOf(agent, total);
-  if (plan.plan !== "full" && plan.plan !== "team") await allocateUnlocks(agent.id, plan.visible, agent.hide_agents);
+  if (plan.plan !== "full" && plan.plan !== "team") await allocateUnlocks(agent.id, plan.visible, true);
   const rows = await q<ContactRow>(
     `SELECT c.*, EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.agent_id = $1 AND u.contact_id = c.id) AS unlocked
      FROM rc_contacts c WHERE ($2 OR NOT c.private) AND NOT ($3 AND (c.role = 'agent' OR c.enrichment->>'role' = 'agent')) ORDER BY c.created_at, c.name`,
-    [agent.id, fullNow, agent.hide_agents],
+    [agent.id, fullNow, hideAgents],
   );
   return {
     agent: { name: agent.name },

@@ -85,6 +85,7 @@ export type AgentPlan = {
 
 export type AgentContactView = {
   id: string;
+  org?: import("./clubs").Org | null;
   news?: import("./news").NewsItem[] | null;
   name: string;
   role?: ContactRole | null;

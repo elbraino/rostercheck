@@ -1,3 +1,4 @@
+import { assignClubs } from "./clubs";
 import { freshNews } from "./news";
 import { allocateUnlocks, planOf } from "./access";
 import type { ContactRow } from "./contacts";
@@ -27,13 +28,15 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
      FROM rc_contacts c WHERE ($2 OR NOT c.private) AND NOT ($3 AND (COALESCE(c.role, '') = 'agent' OR COALESCE(c.enrichment->>'role', '') = 'agent')) ORDER BY c.created_at, c.name`,
     [agent.id, fullNow, hideAgents],
   );
+  const orgs = assignClubs(rows.map((r) => ({ id: r.id, name: r.name, label: r.label, club: r.club, result: r.result })));
   return {
     agent: { name: agent.name },
     plan,
     salesContact: process.env.SALES_CONTACT ?? null,
     contacts: rows.map((r) => {
+      const org = orgs.get(r.id) ?? null;
       const open = plan.plan === "full" || plan.plan === "team" || r.unlocked;
-      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: [], emails: [], masked: open ? { phones: r.phones.map(maskPhone), emails: r.emails.map(maskEmail) } : null, locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null, news: open && agent.show_news ? freshNews(r.news) : null };
+      return { id: r.id, name: r.name, role: r.role, label: open ? r.label : null, phones: [], emails: [], masked: open ? { phones: r.phones.map(maskPhone), emails: r.emails.map(maskEmail) } : null, locked: !open && r.result !== null, result: open ? r.result : null, enrichment: open ? r.enrichment : null, representation: open ? r.representation : null, verified: open && r.verified ? { ok: r.verified.ok, qid: r.verified.qid, by: r.verified.by, at: r.verified.at } : null, news: open && agent.show_news ? freshNews(r.news) : null, org: open ? org : null };
     }),
   };
 }

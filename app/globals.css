@@ -336,3 +336,20 @@ tr.is-sel td { background: var(--pitch-2); }
 /* Recent headlines on a card */
 .news { list-style: none; margin: 8px 0 0; padding: 8px 10px; border-radius: 10px; background: #fff8e8; display: grid; gap: 4px; font-size: 13.5px; line-height: 1.4; }
 .news a { color: inherit; font-weight: 600; text-decoration: underline; text-decoration-color: rgba(15,29,23,.25); }
+
+/* Contacts / Clubs tabs */
+.viewtabs { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(15,29,23,.06); margin: 0 0 12px; }
+.viewtabs button { font: inherit; font-weight: 700; font-size: 14.5px; border: 0; background: none; padding: 8px 16px; border-radius: 9px; cursor: pointer; color: inherit; min-height: 40px; }
+.viewtabs button[aria-selected="true"] { background: #fff; box-shadow: 0 1px 3px rgba(15,29,23,.15); }
+/* Clubs list */
+.clubs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.club { border: 1px solid rgba(15,29,23,.12); border-radius: 12px; background: #fff; }
+.club-head { width: 100%; display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "name kinds" "meta kinds"; gap: 2px 12px; align-items: center; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 12px 14px; cursor: pointer; }
+.club-name { grid-area: name; font-weight: 800; font-size: 16px; }
+.club-head .sub { grid-area: meta; }
+.club-kinds { grid-area: kinds; display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.kchip { font-size: 13px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: rgba(15,29,23,.06); white-space: nowrap; }
+.club.open { box-shadow: 0 2px 10px rgba(15,29,23,.08); }
+.club-group { padding: 0 14px 12px; }
+.club-group h4 { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: rgba(15,29,23,.6); }
+@media (max-width: 640px) { .club-head { grid-template-columns: 1fr; grid-template-areas: "name" "meta" "kinds"; } .club-kinds { justify-content: flex-start; } }

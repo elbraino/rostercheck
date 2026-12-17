@@ -75,7 +75,7 @@ export default function AgentPortal({ token }: { token: string }) {
   }, [code, token, load]);
 
   const rows: TableRow[] = useMemo(
-    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: revealed[c.id]?.phones ?? [], emails: revealed[c.id]?.emails ?? [], masked: c.masked ?? null, result: c.result, enrichment: c.enrichment, representation: c.representation, news: c.news ?? null, verified: c.verified, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
+    () => (view?.contacts ?? []).map((c) => ({ id: c.id, name: c.name, role: c.role, label: c.label, phones: revealed[c.id]?.phones ?? [], emails: revealed[c.id]?.emails ?? [], masked: c.masked ?? null, result: c.result, enrichment: c.enrichment, representation: c.representation, news: c.news ?? null, org: c.org ?? null, verified: c.verified, state: c.locked ? "locked" : c.result ? "open" : "pending" })),
     [view, revealed],
   );
   const lockedCount = rows.filter((r) => r.state === "locked").length;

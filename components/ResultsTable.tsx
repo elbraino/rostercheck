@@ -45,6 +45,7 @@ export type TableRow = {
   verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null;
   masked?: { phones: string[]; emails: string[] } | null;
   news?: import("@/lib/news").NewsItem[] | null;
+  org?: import("@/lib/clubs").Org | null;
   /** "locked" = behind the paywall, "pending" = not classified yet, "error" = last run failed */
   state: "open" | "locked" | "pending" | "error";
   actions?: React.ReactNode;
@@ -154,7 +155,101 @@ function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
 }
 
 /** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
-export function ContactBrowser({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, onReveal, bulk }: { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode }) {
+type BrowserProps = { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode };
+
+/** Two ways in: the contact list, or clubs ("who do we know at club X?"). */
+export function ContactBrowser(p: BrowserProps) {
+  const [tab, setTab] = useState<"contacts" | "clubs">("contacts");
+  return (
+    <>
+      <div className="viewtabs" role="tablist" aria-label="Vue">
+        <button role="tab" aria-selected={tab === "contacts"} onClick={() => setTab("contacts")}>👥 Contacts</button>
+        <button role="tab" aria-selected={tab === "clubs"} onClick={() => setTab("clubs")}>🏟️ Clubs</button>
+      </div>
+      {tab === "contacts" ? <ContactList {...p} /> : <ClubsView {...p} />}
+    </>
+  );
+}
+
+const ORDER: Record<string, number> = { director: 0, coach: 1, scout: 2, staff: 3, club: 4, player: 5, agent: 6 };
+const GROUP_FR: Record<string, string> = { director: "Direction", coach: "Staff technique", scout: "Recrutement", staff: "Staff", club: "Club", player: "Joueurs", agent: "Agents", other: "Autres" };
+
+/** Clubs where the book has at least one person, with everyone we know there. */
+function ClubsView({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, onReveal }: BrowserProps) {
+  const [q, setQ] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+  const [n, setN] = useState(60);
+  const [sort, setSort] = useState<"staff" | "all" | "name">("staff");
+  const clubs = useMemo(() => {
+    const m = new Map<string, { key: string; club: string; rows: TableRow[]; country: Map<string, number>; league: Map<string, number> }>();
+    for (const r of rows) {
+      if (!r.org || r.state === "locked") continue;
+      const c = m.get(r.org.key) ?? { key: r.org.key, club: r.org.club, rows: [] as TableRow[], country: new Map<string, number>(), league: new Map<string, number>() };
+      c.rows.push(r);
+      const add = (mm: Map<string, number>, v?: string | null) => { if (v) mm.set(v, (mm.get(v) ?? 0) + 1); };
+      add(c.country, r.result?.clubCountry); add(c.league, r.result?.league);
+      m.set(r.org.key, c);
+    }
+    const top = (mm: Map<string, number>) => [...mm.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+    return [...m.values()].map((c) => {
+      const kinds = new Map<string, number>();
+      for (const r of c.rows) { const k = kindOf(r) ?? "other"; kinds.set(k, (kinds.get(k) ?? 0) + 1); }
+      const staff = c.rows.length - (kinds.get("player") ?? 0) - (kinds.get("agent") ?? 0);
+      return { ...c, kinds, staff, country: top(c.country), league: top(c.league) };
+    });
+  }, [rows]);
+  const f = fold(q.trim());
+  const list = clubs
+    .filter((c) => !f || fold([c.club, c.country ?? "", c.league ?? "", ...c.rows.map((r) => r.name)].join(" ")).includes(f))
+    .sort((a, b) => sort === "name" ? a.club.localeCompare(b.club, "fr") : sort === "all" ? b.rows.length - a.rows.length || a.club.localeCompare(b.club, "fr") : b.staff - a.staff || b.rows.length - a.rows.length || a.club.localeCompare(b.club, "fr"));
+  return (
+    <div className="browser">
+      <div className="searchbar">
+        <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M20 20l-4-4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <input type="search" placeholder="Club, pays, championnat ou nom…" value={q} onChange={(e) => { setQ(e.target.value); setN(60); }} aria-label="Chercher un club" />
+      </div>
+      <div className="row" style={{ margin: "-4px 0 10px" }}>
+        <span className="result-count" style={{ margin: 0 }}>{list.length} club{list.length > 1 ? "s" : ""}</span>
+        <span className="spacer" />
+        <label className="sub">Trier <select className="field" style={{ width: "auto", display: "inline-block" }} value={sort} onChange={(e) => setSort(e.target.value as typeof sort)}>
+          <option value="staff">Dirigeants et staff d&apos;abord</option><option value="all">Nombre de contacts</option><option value="name">Nom</option>
+        </select></label>
+      </div>
+      {list.length === 0 ? <p className="empty">Aucun club ne correspond.</p> : (
+        <ul className="clubs">
+          {list.slice(0, n).map((c) => {
+            const isOpen = open === c.key || list.length === 1;
+            const groups = [...new Set(c.rows.map((r) => kindOf(r) ?? "other"))].sort((a, b) => (ORDER[a] ?? 9) - (ORDER[b] ?? 9));
+            return (
+              <li key={c.key} className={`club${isOpen ? " open" : ""}`}>
+                <button className="club-head" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : c.key)}>
+                  <span className="club-name">{c.club}</span>
+                  <span className="sub">{[c.country, c.league].filter(Boolean).join(" · ")}</span>
+                  <span className="club-kinds">
+                    {groups.map((k) => <span key={k} className="kchip" title={GROUP_FR[k] ?? k}>{KIND_ICON[k]?.i ?? "👤"} {c.kinds.get(k)}</span>)}
+                  </span>
+                </button>
+                {isOpen && groups.map((k) => (
+                  <div key={k} className="club-group">
+                    <h4>{GROUP_FR[k] ?? k}</h4>
+                    <ul className="cards">
+                      {c.rows.filter((r) => (kindOf(r) ?? "other") === k).sort((a, b) => a.name.localeCompare(b.name, "fr")).map((r) => (
+                        <ContactCard key={r.id} r={r} admin={admin} onReport={onReport} onSuggest={onSuggest} onTrack={onTrack} onVerify={onVerify} onReveal={onReveal} />
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {list.length > n && <button className="btn ghost more" onClick={() => setN(n + 120)}>Afficher plus · {list.length - n} clubs</button>}
+    </div>
+  );
+}
+
+function ContactList({ rows, admin = false, onReport, onSuggest, onTrack, onVerify, onReveal, bulk }: BrowserProps) {
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [adv, setAdv] = useState<Adv>(ADV0);
   const [showAdv, setShowAdv] = useState(false);

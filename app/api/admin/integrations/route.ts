@@ -25,7 +25,9 @@ export async function GET(req: NextRequest) {
     try {
       const r = await fetch(`${base}/me`, { headers: { Authorization: `Bearer ${ol}` } });
       const d = await r.json();
-      out.osint = { configured: true, status: r.status, balanceUsd: d?.balance_usd ?? null, monthSpendUsd: d?.month_spend_usd ?? null, model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored" };
+      const m = await fetch(`${base}/models`, { headers: { Authorization: `Bearer ${ol}` } }).then((x) => x.json()).catch(() => null);
+      const me = Object.fromEntries(Object.entries(d ?? {}).filter(([k]) => !/key|token|secret/i.test(k)));
+      out.osint = { configured: true, status: r.status, balanceUsd: d?.balance_usd ?? null, monthSpendUsd: d?.month_spend_usd ?? null, model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored", me, models: Array.isArray(m?.data) ? m.data.map((x: { id: string }) => x.id) : m };
     } catch (e) { out.osint = { configured: true, error: String(e) }; }
   } else out.osint = { configured: false };
   return ok(out);

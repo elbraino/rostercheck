@@ -30,5 +30,17 @@ export async function GET(req: NextRequest) {
       out.osint = { configured: true, status: r.status, balanceUsd: d?.balance_usd ?? null, monthSpendUsd: d?.month_spend_usd ?? null, model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored", me, models: Array.isArray(m?.data) ? m.data.map((x: { id: string }) => x.id) : m };
     } catch (e) { out.osint = { configured: true, error: String(e) }; }
   } else out.osint = { configured: false };
+  // ?probe=model1,model2 : which models this key may use (tiny request each).
+  const probe = req.nextUrl.searchParams.get("probe");
+  if (ol && probe) {
+    const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
+    out.probe = await Promise.all(probe.split(",").slice(0, 8).map(async (model) => {
+      try {
+        const r = await fetch(`${base}/chat/completions`, { method: "POST", headers: { Authorization: `Bearer ${ol}`, "Content-Type": "application/json" }, body: JSON.stringify({ model, max_tokens: 5, messages: [{ role: "user", content: "Say OK" }] }), signal: AbortSignal.timeout(40_000) });
+        const t = await r.text();
+        return { model, status: r.status, body: t.slice(0, 160) };
+      } catch (e) { return { model, error: String(e) }; }
+    }));
+  }
   return ok(out);
 }

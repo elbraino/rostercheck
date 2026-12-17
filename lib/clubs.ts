@@ -16,27 +16,29 @@ const GENERIC = new Set([
 const COUNTRIES: Set<string> = (() => {
   const s = new Set<string>();
   try {
-    const dn = new Intl.DisplayNames(["en"], { type: "region" });
-    const fr = new Intl.DisplayNames(["fr"], { type: "region" });
+    const dns = ["en", "fr", "de", "es", "it", "pt", "nl", "tr", "ar"].map((l) => new Intl.DisplayNames([l], { type: "region" }));
     for (let a = 65; a <= 90; a++) for (let b = 65; b <= 90; b++) {
       const code = String.fromCharCode(a, b);
-      for (const d of [dn, fr]) { const n = d.of(code); if (n && n !== code) s.add(fold(n)); }
+      for (const d of dns) { const n = d.of(code); if (n && n !== code) s.add(fold(n)); }
     }
   } catch { /* no Intl data: skip */ }
-  for (const x of ["uae", "emirates", "saudi", "saudi arabia", "arabie saoudite", "usa", "uk", "england", "angleterre", "scotland", "ksa", "qatar", "maroc", "morocco"]) s.add(x);
+  for (const x of ["uae", "emirates", "saudi", "saudi arabia", "arabie saoudite", "usa", "uk", "england", "angleterre", "scotland", "ksa", "qatar", "katar", "maroc", "morocco", "holland", "hollande", "saudi arabien", "bosnien", "afrika", "afrique", "africa", "europe", "europa", "asia", "asien", "golf", "gulf", "emirate", "vae", "katar qatar", "qatar katar", "kosova", "england uk"]) s.add(x);
   return s;
 })();
 
 export function fold(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 }
+/** Words that are not a club on their own (functions, competitions, generic structures). */
+const JUNK = new Set(["academy", "akademie", "academie", "academia", "nationalteam", "national", "team", "nationalmannschaft", "selection", "regionalliga", "liga", "league", "ligue", "bundesliga", "oberliga", "verband", "federation", "federacion", "fifa", "uefa", "caf", "afc", "agentur", "agency", "agent", "agents", "scout", "scouting", "berater", "spielerberater", "manager", "management", "president", "director", "sportdirector", "coach", "trainer", "staff", "youth", "jugend", "u17", "u19", "u21", "u23", "women", "frauen", "ladies", "global", "international", "group", "consulting", "sports", "pro", "players", "player", "intermediary"]);
 const toks = (s: string) => fold(s).split(" ").filter((t) => t && !/^\d+$/.test(t));
 const distinct = (s: string) => toks(s).filter((t) => !GENERIC.has(t));
 
 export function clubKey(name: string): string | null {
   const d = distinct(name);
-  if (!d.length || !d.some((t) => t.length >= 4)) return null;
-  return [...new Set(d)].sort().join(" ");
+  if (!d.length || !d.some((t) => t.length >= 4) || d.every((t) => JUNK.has(t) || COUNTRIES.has(t))) return null;
+  const key = [...new Set(d)].sort().join(" ");
+  return COUNTRIES.has(key) || COUNTRIES.has(d.join(" ")) ? null : key;
 }
 const isCountry = (s: string) => COUNTRIES.has(fold(s));
 

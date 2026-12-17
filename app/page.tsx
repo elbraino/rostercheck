@@ -1,14 +1,8 @@
 import type { Metadata } from "next";
-import { LandingTrack } from "@/components/LandingTrack";
+import { Landing } from "@/components/Landing";
 
 export const metadata: Metadata = { title: "Mercato.help", robots: { index: false, follow: false } };
 
 export default function Page() {
-  return (
-    <main className="lp-invite">
-      <div className="brand"><span className="brand-mark" /> Mercato.help</div>
-      <p>Accès sur invitation.</p>
-      <LandingTrack />
-    </main>
-  );
+  return <Landing />;
 }

@@ -1,7 +1,7 @@
 import type { NextRequest } from "next/server";
 import { q } from "./db";
 
-export type EventKind = "reveal" | "reveal_blocked" | "device_new" | "device_pending" | "view" | "redeem_ok" | "redeem_fail" | "call" | "whatsapp" | "email" | "transfermarkt" | "report" | "suggest" | "invalid_link" | "search" | "filter" | "landing" | "terms_accept" | "terms_refuse";
+export type EventKind = "reveal" | "reveal_blocked" | "device_new" | "device_pending" | "view" | "redeem_ok" | "redeem_fail" | "call" | "whatsapp" | "email" | "transfermarkt" | "report" | "suggest" | "invalid_link" | "search" | "filter" | "landing" | "terms_accept" | "terms_refuse" | "access_request";
 
 /** Truncated IP (IPv4 /24, IPv6 /48) and a short device label: enough to spot sharing, not to track people. */
 export function client(req: NextRequest): { ip: string | null; ua: string | null } {

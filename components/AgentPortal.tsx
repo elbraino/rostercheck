@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { AgentView } from "@/lib/types";
 import { ContactBrowser, type TableRow } from "./ResultsTable";
+import { InstallHint } from "./InstallHint";
 
 function planText(v: AgentView): React.ReactNode {
   const p = v.plan;
@@ -124,6 +125,7 @@ export default function AgentPortal({ token }: { token: string }) {
         </div>
       </header>
       <main className="wrap">
+        <InstallHint />
         <section className="hero">
           <h1>Votre carnet, classé et à jour</h1>
           <p>Chaque contact est rapproché de sa fiche Transfermarkt quand elle existe, avec le statut le plus récent : club actuel, dernier transfert, blessure.</p>

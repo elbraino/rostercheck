@@ -3,9 +3,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://mercato.help"),
-  title: "Mercato.help · Le carnet du mercato, à jour chaque jour",
-  description: "Pour agents de joueurs : un carnet partagé de joueurs, entraîneurs, dirigeants et agents, relié à Transfermarkt, avec le statut de chacun vérifié chaque jour.",
-  openGraph: { title: "Mercato.help", description: "Le carnet du mercato, relié à Transfermarkt et à jour chaque jour.", url: "https://mercato.help", siteName: "Mercato.help", locale: "fr_FR", type: "website" },
+  title: "Mercato.help",
+  description: "Outil privé d'une équipe d'agents de football. Accès sur invitation.",
+  openGraph: { title: "Mercato.help", description: "Outil privé d'une équipe d'agents de football. Accès sur invitation.", url: "https://mercato.help", siteName: "Mercato.help", locale: "fr_FR", type: "website" },
+  icons: { icon: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/icons/apple-touch-icon.png" },
+  appleWebApp: { capable: true, title: "Mercato", statusBarStyle: "black-translucent" },
   robots: { index: false, follow: false },
 };
 

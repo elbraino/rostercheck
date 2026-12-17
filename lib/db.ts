@@ -117,6 +117,22 @@ ALTER TABLE rc_suggestions ADD COLUMN IF NOT EXISTS auto boolean NOT NULL DEFAUL
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS news_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS org_ai jsonb;
+CREATE TABLE IF NOT EXISTS rc_access_requests (
+  id uuid PRIMARY KEY,
+  name text NOT NULL,
+  org text,
+  phone text,
+  email text,
+  referrer text,
+  message text,
+  ip text,
+  ua text,
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','refused')),
+  agent_id uuid REFERENCES rc_agents(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS rc_access_requests_time ON rc_access_requests (created_at DESC);
 UPDATE rc_contacts SET news = NULL WHERE news IS NOT NULL AND (result->>'category' IS DISTINCT FROM 'tm_profile' OR COALESCE(role, 'unknown') IN ('agent','director','scout','staff'));
 -- One-off backfill of the history: AI changes applied automatically before it was recorded.
 INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)

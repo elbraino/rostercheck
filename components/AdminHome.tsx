@@ -185,6 +185,81 @@ function FeedbackHistory() {
   );
 }
 
+type AccessReq = { id: string; name: string; org: string | null; phone: string | null; email: string | null; referrer: string | null; message: string | null; status: "open" | "accepted" | "refused"; createdAt: string; agentId: string | null; agentName: string | null };
+
+/** Requests sent from the landing page: accept = create the user and hand over the link. */
+function AccessRequests({ onCreated }: { onCreated: () => void }) {
+  const [list, setList] = useState<AccessReq[] | null>(null);
+  const [level, setLevel] = useState<Record<string, "trial" | "full" | "full_noagent" | "team">>({});
+  const [done, setDone] = useState<Record<string, { link: string; phone: string | null; name: string }>>({});
+  const [showOld, setShowOld] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => { try { setList((await api<{ requests: AccessReq[] }>("/api/admin/access-requests")).requests); } catch { setList([]); } }, []);
+  useEffect(() => { void load(); }, [load]);
+  const accept = async (r: AccessReq) => {
+    setErr(null);
+    try {
+      const { id } = await api<{ id: string }>("/api/admin/agents", { method: "POST", json: { name: r.org ? `${r.name} (${r.org})` : r.name, email: r.email ?? undefined, access: level[r.id] ?? "trial" } });
+      await api(`/api/admin/access-requests/${r.id}`, { method: "PATCH", json: { status: "accepted", agentId: id } });
+      const d = await api<{ agent: { token: string } }>(`/api/admin/agents/${id}`);
+      setDone({ ...done, [r.id]: { link: `${location.origin}/a/${d.agent.token}`, phone: r.phone, name: r.name } });
+      onCreated(); await load();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
+  };
+  const refuse = async (r: AccessReq) => { if (!confirm(`Refuser la demande de ${r.name} ?`)) return; await api(`/api/admin/access-requests/${r.id}`, { method: "PATCH", json: { status: "refused" } }); await load(); };
+  const open = (list ?? []).filter((r) => r.status === "open");
+  const old = (list ?? []).filter((r) => r.status !== "open");
+  const waText = (x: { link: string; name: string }) => `Bonjour ${x.name.split(" ")[0]}, votre accès Mercato.help est prêt : ${x.link}\nOuvrez-le sur votre téléphone et acceptez les conditions.`;
+  return (
+    <section className="card">
+      <div className="row" style={{ marginBottom: 8 }}>
+        <h2 style={{ margin: 0 }}>Demandes d&apos;accès</h2>
+        <span className="sub">{open.length ? `${open.length} en attente` : "Aucune demande en attente"}</span>
+        <span className="spacer" />
+        {old.length > 0 && <button className="link-btn" onClick={() => setShowOld(!showOld)}>{showOld ? "Masquer" : "Voir"} les traitées ({old.length})</button>}
+      </div>
+      {err && <p className="err">{err}</p>}
+      {Object.entries(done).map(([rid, x]) => (
+        <div key={rid} className="okbox">
+          ✓ Accès créé pour <b>{x.name}</b>.{" "}
+          <button className="link-btn" onClick={() => void navigator.clipboard.writeText(x.link)}>Copier le lien</button>{" · "}
+          <a href={`https://wa.me/${(x.phone ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(waText(x))}`} target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp{x.phone ? "" : " (choisir le contact)"}</a>
+        </div>
+      ))}
+      {open.length > 0 && (
+        <ul className="req-list">
+          {open.map((r) => (
+            <li key={r.id} className="req">
+              <div className="req-main">
+                <b>{r.name}</b>{r.org && <span> · {r.org}</span>}
+                <div className="sub">{[r.phone, r.email, r.referrer && `recommandé par ${r.referrer}`, new Date(r.createdAt).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}</div>
+                {r.message && <div className="req-msg">« {r.message} »</div>}
+              </div>
+              <div className="row" style={{ gap: 6 }}>
+                <select className="field" style={{ width: "auto" }} value={level[r.id] ?? "trial"} onChange={(e) => setLevel({ ...level, [r.id]: e.target.value as "trial" })} aria-label="Niveau d'accès">
+                  <option value="trial">Essai</option><option value="full">Complet</option><option value="full_noagent">Complet sans agents</option><option value="team">Équipe</option>
+                </select>
+                <button className="btn" onClick={() => void accept(r)}>Accepter</button>
+                <button className="btn ghost" onClick={() => void refuse(r)}>Refuser</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {showOld && (
+        <ul className="req-list">
+          {old.map((r) => (
+            <li key={r.id} className="req">
+              <div className="req-main"><b>{r.name}</b>{r.org && <span> · {r.org}</span>}<div className="sub">{[r.phone, r.email].filter(Boolean).join(" · ")}</div></div>
+              <span className="sub">{r.status === "accepted" ? <>✓ Acceptée{r.agentId && <> → <a href={`/admin/agents/${r.agentId}`}>{r.agentName ?? "utilisateur"}</a></>}</> : "✗ Refusée"}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Reports() {
   const [list, setList] = useState<Report[] | null>(null);
   const load = useCallback(async () => { try { setList((await api<{ reports: Report[] }>("/api/admin/reports")).reports); } catch { setList([]); } }, []);
@@ -295,6 +370,7 @@ export default function AdminHome() {
             <div><a className="btn ghost" style={{ textDecoration: "none", display: "inline-block" }} href="/admin/carnet">Gérer le carnet →</a></div>
           </div>
         )}
+        <AccessRequests onCreated={() => void load()} />
         <Suggestions />
         <Reports />
         <FeedbackHistory />

@@ -23,61 +23,61 @@ export function Landing() {
   };
 
   return (
-    <main className="lp">
-      <section className="lp-hero">
-        <div className="brand lp-brand"><span className="brand-mark" /> Mercato.help</div>
+    <main className="gate">
+      <section className="gate-hero">
+        <div className="brand gate-brand"><span className="brand-mark" /> Mercato.help</div>
         <h1>L&apos;outil privé d&apos;une équipe d&apos;agents de football.</h1>
-        <p className="lp-lead">Accès réservé aux membres invités.</p>
+        <p className="gate-lead">Accès réservé aux membres invités.</p>
       </section>
 
-      <section className="lp-grid">
-        <div className="lp-card">
+      <section className="gate-grid">
+        <div className="gate-card">
           <h2><span aria-hidden="true">🔗</span> Vous avez reçu un lien ?</h2>
-          <ol className="lp-steps">
+          <ol className="gate-steps">
             <li>Ouvrez-le <b>sur votre téléphone</b> : c&apos;est votre accès personnel.</li>
             <li>Lisez et acceptez les conditions d&apos;accès.</li>
             <li>Ajoutez l&apos;app à votre écran d&apos;accueil pour la retrouver en un geste.</li>
           </ol>
-          <p className="lp-note">Le lien ne marche pas ou vous avez changé de téléphone ? <a href={`https://wa.me/${WA}?text=${encodeURIComponent("Bonjour, mon lien Mercato.help ne fonctionne pas.")}`} target="_blank" rel="noopener noreferrer">Écrivez-nous sur WhatsApp</a>.</p>
+          <p className="gate-note">Le lien ne marche pas ou vous avez changé de téléphone ? <a href={`https://wa.me/${WA}?text=${encodeURIComponent("Bonjour, mon lien Mercato.help ne fonctionne pas.")}`} target="_blank" rel="noopener noreferrer">Écrivez-nous sur WhatsApp</a>.</p>
         </div>
 
-        <div className="lp-card">
+        <div className="gate-card">
           <h2><span aria-hidden="true">✋</span> Demander un accès</h2>
           {state === "sent" ? (
-            <div className="lp-sent" role="status">
+            <div className="gate-sent" role="status">
               <p><b>Demande envoyée.</b></p>
               <p>Nous revenons vers vous par WhatsApp ou e-mail si elle est acceptée.</p>
             </div>
           ) : !open ? (
             <>
-              <p className="lp-note" style={{ marginTop: 0 }}>Vous travaillez avec l&apos;équipe ou vous y êtes recommandé ? Présentez-vous, nous étudions chaque demande.</p>
-              <div className="lp-actions">
+              <p className="gate-note" style={{ marginTop: 0 }}>Vous travaillez avec l&apos;équipe ou vous y êtes recommandé ? Présentez-vous, nous étudions chaque demande.</p>
+              <div className="gate-actions">
                 <button className="btn" onClick={() => setOpen(true)}>Remplir la demande</button>
                 <a className="btn ghost" href={`https://wa.me/${WA}?text=${encodeURIComponent("Bonjour, je souhaite un accès à Mercato.help.")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
               </div>
             </>
           ) : (
-            <form className="lp-form" onSubmit={send}>
+            <form className="gate-form" onSubmit={send}>
               <label>Nom et prénom *<input className="field" required minLength={2} maxLength={100} autoComplete="name" value={f.name} onChange={set("name")} /></label>
               <label>Agence ou club<input className="field" maxLength={120} autoComplete="organization" value={f.org} onChange={set("org")} /></label>
-              <div className="lp-two">
+              <div className="gate-two">
                 <label>Téléphone (WhatsApp)<input className="field" type="tel" inputMode="tel" maxLength={30} placeholder="+212 6…" autoComplete="tel" value={f.phone} onChange={set("phone")} /></label>
                 <label>E-mail<input className="field" type="email" maxLength={160} autoComplete="email" value={f.email} onChange={set("email")} /></label>
               </div>
               <label>Recommandé par<input className="field" maxLength={100} placeholder="Nom d'un membre de l'équipe" value={f.referrer} onChange={set("referrer")} /></label>
               <label>Message<textarea className="field" rows={3} maxLength={500} value={f.message} onChange={set("message")} /></label>
-              <label className="lp-hp" aria-hidden="true">Site web<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} /></label>
+              <label className="gate-hp" aria-hidden="true">Site web<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} /></label>
               {state !== "idle" && state !== "busy" && <p className="err" role="alert">{state}</p>}
-              <div className="lp-actions">
+              <div className="gate-actions">
                 <button className="btn" disabled={state === "busy"}>{state === "busy" ? "Envoi…" : "Envoyer la demande"}</button>
                 <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Annuler</button>
               </div>
-              <p className="lp-fine">Un numéro ou un e-mail est nécessaire pour vous répondre. Vos informations servent uniquement à traiter la demande.</p>
+              <p className="gate-fine">Un numéro ou un e-mail est nécessaire pour vous répondre. Vos informations servent uniquement à traiter la demande.</p>
             </form>
           )}
         </div>
       </section>
-      <footer className="lp-foot">Mercato.help · accès sur invitation</footer>
+      <footer className="gate-foot">Mercato.help · accès sur invitation</footer>
     </main>
   );
 }

@@ -28,7 +28,7 @@ export async function loadAgentView(token: string): Promise<AgentView | null> {
      FROM rc_contacts c WHERE ($2 OR NOT c.private) AND NOT ($3 AND (COALESCE(c.role, '') = 'agent' OR COALESCE(c.enrichment->>'role', '') = 'agent')) ORDER BY c.created_at, c.name`,
     [agent.id, fullNow, hideAgents],
   );
-  const orgs = assignClubs(rows.map((r) => ({ id: r.id, name: r.name, label: r.label, club: r.club, result: r.result })));
+  const orgs = assignClubs(rows.map((r) => ({ id: r.id, name: r.name, label: r.label, club: r.club, orgAi: r.org_ai, result: r.result })));
   return {
     agent: { name: agent.name },
     plan,

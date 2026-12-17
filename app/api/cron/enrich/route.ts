@@ -7,6 +7,7 @@ import { pickPlayers, processRepresentation } from "@/lib/represent";
 import { runClubCheck } from "@/lib/clubcheck";
 import { backfillAfPhotos } from "@/lib/photos";
 import { refreshNews } from "@/lib/news";
+import { extractOrgs } from "@/lib/orgextract";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
     [Math.min(Number(process.env.CLUB_BATCH ?? 3) || 3, 6)],
   );
   const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
+  // Club / function written in book labels (one batch per run).
+  await extractOrgs(30).catch(() => null);
   const daily = Number(process.env.ENRICH_DAILY ?? 800);
   const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
   if (today >= daily) return ok({ skipped: "daily cap", today, clubs: clubs.length });

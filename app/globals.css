@@ -353,3 +353,5 @@ tr.is-sel td { background: var(--pitch-2); }
 .club-group { padding: 0 14px 12px; }
 .club-group h4 { margin: 6px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: rgba(15,29,23,.6); }
 @media (max-width: 640px) { .club-head { grid-template-columns: 1fr; grid-template-areas: "name" "meta" "kinds"; } .club-kinds { justify-content: flex-start; } }
+
+.corg { font-size: 13.5px; font-weight: 600; margin-top: 2px; }

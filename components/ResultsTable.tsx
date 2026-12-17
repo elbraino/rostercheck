@@ -272,7 +272,7 @@ function ContactList({ rows, admin = false, onReport, onSuggest, onTrack, onVeri
     return rows
       .filter((r) => matches(r, filter))
       .filter((r) => !advOn || matchesAdv(r, adv))
-      .filter((r) => !f || fold([r.name, r.label ?? "", ...(r.phones ?? []), ...(r.emails ?? []), r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? ""].join(" ")).includes(f))
+      .filter((r) => !f || fold([r.name, r.label ?? "", ...(r.phones ?? []), ...(r.emails ?? []), r.result?.matchedName ?? "", r.result?.currentClub ?? "", r.result?.statusText ?? "", r.org?.club ?? "", r.org?.fn ?? ""].join(" ")).includes(f))
       .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, "fr"));
   }, [rows, filter, q, adv, advOn]);
   const shown = filtered.slice(0, limit);
@@ -556,6 +556,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
         ) : null}
 
         {r.label && fold(r.label) !== fold(r.name) && <div className="clabel">{r.label}</div>}
+        {r.org && r.org.via !== "tm" && <div className="corg">🏟️ {[r.org.fn, r.org.club, r.org.country].filter(Boolean).join(" · ")}</div>}
         <WebCheck r={r} hasTm={Boolean(x.transfermarktUrl)} />
         <RepLine r={r} onSuggest={onSuggest} />
         {r.news?.length ? (

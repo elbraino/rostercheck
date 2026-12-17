@@ -23,6 +23,7 @@ export type ContactRow = {
   representation: import("./types").Representation | null;
   club_check: import("./clubcheck").ClubCheck | null;
   news: import("./news").NewsItem[] | null;
+  org_ai: import("./orgextract").OrgAi | null;
   excluded_qids: string[] | null;
   verified: Verified | null;
   pin_wikidata: string | null;

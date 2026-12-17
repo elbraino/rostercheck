@@ -28,7 +28,7 @@ birthYear (number|null), transfermarktUrl (the person's own transfermarkt profil
 notes (one short sentence: why this person, or what is ambiguous), sources (array of URLs you used).
 Never include phone numbers, e-mail addresses, home addresses or family details. If several people match, pick none (confidence low) and explain in notes.`;
 
-function extractJson(text: string): unknown {
+export function extractJson(text: string): unknown {
   const s = text.indexOf("{"), e = text.lastIndexOf("}");
   if (s < 0 || e <= s) throw new Error("Réponse IA illisible.");
   return JSON.parse(text.slice(s, e + 1));

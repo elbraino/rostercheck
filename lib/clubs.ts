@@ -4,9 +4,9 @@
  * field, or a known club name written in the book label ("Abdurrahman Dereli Sivasspor sportif direktör").
  */
 
-export type Org = { club: string; key: string; via: "tm" | "book" | "label" };
+export type Org = { club: string; key: string; via: "tm" | "ai" | "book" | "label"; fn?: string | null; country?: string | null };
 
-type In = { id: string; name: string; label: string | null; club: string | null; result: { category?: string; profile?: string | null; currentClub?: string | null; note?: string | null } | null };
+type In = { id: string; name: string; label: string | null; club: string | null; orgAi?: { club: string | null; country: string | null; fn: string | null } | null; result: { category?: string; profile?: string | null; currentClub?: string | null; note?: string | null } | null };
 
 const GENERIC = new Set([
   "fc", "cf", "sc", "ac", "as", "cd", "ud", "sd", "ss", "us", "ca", "afc", "cfc", "fk", "sk", "nk", "bk", "if", "sv", "vfb", "vfl", "tsv", "rc", "rcd", "sl", "sa", "kv", "krc", "rsc",
@@ -56,10 +56,12 @@ export function assignClubs(rows: In[]): Map<string, Org> {
     const res = r.result;
     const ident = res && (res.category === "tm_profile" || res.category === "to_verify") && res.profile !== "ex_player" && res.profile !== "deceased";
     const cur = ident ? res?.currentClub : null;
-    const name = cur && !isCountry(cur) ? cur : r.club && !isCountry(r.club) ? r.club : null;
+    const ai = r.orgAi?.club ?? null;
+    const name = cur && !isCountry(cur) ? cur : ai && !isCountry(ai) ? ai : r.club && !isCountry(r.club) ? r.club : null;
     const key = name ? clubKey(name) : null;
+    const extra = { fn: r.orgAi?.fn ?? null, country: r.orgAi?.country ?? null };
     if (!name || !key) continue;
-    out.set(r.id, { club: name, key, via: cur === name ? "tm" : "book" });
+    out.set(r.id, { club: name, key, via: cur === name ? "tm" : ai === name ? "ai" : "book", ...extra });
     note(key, name);
   }
   // 2) labels that name a known club (tokens of the person's own name are ignored)
@@ -70,7 +72,7 @@ export function assignClubs(rows: In[]): Map<string, Org> {
     const words = new Set(toks(r.label).filter((t) => !own.has(t)));
     const hit = known.find(({ t }) => t.every((x) => words.has(x)));
     if (!hit) continue;
-    out.set(r.id, { club: "", key: hit.k, via: "label" });
+    out.set(r.id, { club: "", key: hit.k, via: "label", fn: r.orgAi?.fn ?? null, country: r.orgAi?.country ?? null });
   }
   // display name per key: the most frequent spelling
   const best = new Map<string, string>();

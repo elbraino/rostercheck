@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
-import { afHourlyAllowance, apiFootballEnabled } from "@/lib/apifootball";
+import { afHourlyAllowance, afLiveLimits, afUsedThisHour, apiFootballEnabled } from "@/lib/apifootball";
 import { classifyAndStore, type ContactRow } from "@/lib/contacts";
 import { q } from "@/lib/db";
 import { runJob } from "@/lib/jobs";
@@ -12,6 +12,9 @@ export const maxDuration = 60;
 
 /** API-Football calls per refreshed player: club history, transfers, injuries (+1 search when not matched yet). */
 const CALLS_PER_PLAYER = 3.5;
+/** Contacts per chunk, and when to stop starting new chunks (the cron's curl gives up after 90 s). */
+const CHUNK = 8;
+const TIME_BUDGET_MS = 55_000;
 
 /**
  * Status refresh of the contacts users can see, run every hour by the refresh-cron service (several calls per run).
@@ -39,8 +42,17 @@ export async function GET(req: NextRequest) {
        LIMIT $1`,
       [limit, minHours],
     );
-    const res = await classifyAndStore(rows, true);
+    // Small chunks until the time budget or this hour's API-Football share runs out; the rest waits for the next call.
+    const started = Date.now();
+    let done = 0, failed = 0, candidates = 0;
+    for (let i = 0; i < rows.length && Date.now() - started < TIME_BUDGET_MS; i += CHUNK) {
+      if (budget && i > 0 && (await afUsedThisHour()) >= budget.target) break;
+      const chunk = rows.slice(i, i + CHUNK);
+      candidates += chunk.length;
+      const r = await classifyAndStore(chunk, true);
+      done += r.done; failed += r.failed;
+    }
     await q("DELETE FROM rc_cache WHERE key LIKE 'afh:%' AND fetched_at < now() - interval '2 days'").catch(() => undefined);
-    return { candidates: rows.length, ...res, apiFootball: budget };
+    return { candidates, done, failed, seconds: Math.round((Date.now() - started) / 1000), apiFootball: budget && { ...budget, usedHourNow: await afUsedThisHour(), plan: afLiveLimits() } };
   }));
 }

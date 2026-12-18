@@ -1,0 +1,34 @@
+import { type NextRequest } from "next/server";
+import { afUsedToday } from "@/lib/apifootball";
+import { q } from "@/lib/db";
+import { jobStatuses } from "@/lib/jobs";
+import { mailConfigured } from "@/lib/mail";
+import { guardAdmin, ok } from "@/lib/server";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Background jobs and data sources at a glance: last runs, errors, quotas, stale statuses. */
+export async function GET(req: NextRequest) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const [jobs, afUsed, [stale]] = await Promise.all([
+    jobStatuses(),
+    process.env.API_FOOTBALL_KEY ? afUsedToday().catch(() => null) : Promise.resolve(null),
+    q<{ visible: number; stale: number; errors: number }>(
+      `SELECT COUNT(*)::int AS visible,
+              COUNT(*) FILTER (WHERE classified_at < now() - interval '3 days')::int AS stale,
+              COUNT(*) FILTER (WHERE last_error IS NOT NULL)::int AS errors
+       FROM rc_contacts c WHERE c.result->>'category' IN ('tm_profile','player_no_tm')
+         AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id) OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team))`),
+  ]);
+  return ok({
+    jobs,
+    sources: {
+      apiFootball: process.env.API_FOOTBALL_KEY ? { usedToday: afUsed, dailyBudget: Number(process.env.AF_DAILY ?? 95) } : null,
+      ai: Boolean(process.env.OSINT_API_KEY),
+    },
+    statuses: stale,
+    mail: mailConfigured(),
+  });
+}

@@ -191,20 +191,21 @@ type AccessReq = { id: string; name: string; org: string | null; phone: string |
 function AccessRequests({ onCreated }: { onCreated: () => void }) {
   const [list, setList] = useState<AccessReq[] | null>(null);
   const [level, setLevel] = useState<Record<string, "trial" | "full" | "full_noagent" | "team">>({});
-  const [done, setDone] = useState<Record<string, { link: string; phone: string | null; email: string | null; name: string }>>({});
+  const [done, setDone] = useState<Record<string, { link: string; phone: string | null; email: string | null; name: string; existing: boolean }>>({});
+  const [busy, setBusy] = useState<string | null>(null);
   const [showOld, setShowOld] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => { try { setList((await api<{ requests: AccessReq[] }>("/api/admin/access-requests")).requests); } catch { setList([]); } }, []);
   useEffect(() => { void load(); }, [load]);
   const accept = async (r: AccessReq) => {
-    setErr(null);
+    if (busy) return;
+    setErr(null); setBusy(r.id);
     try {
-      const { id } = await api<{ id: string }>("/api/admin/agents", { method: "POST", json: { name: r.org ? `${r.name} (${r.org})` : r.name, email: r.email ?? undefined, access: level[r.id] ?? "trial" } });
-      await api(`/api/admin/access-requests/${r.id}`, { method: "PATCH", json: { status: "accepted", agentId: id } });
-      const d = await api<{ agent: { token: string } }>(`/api/admin/agents/${id}`);
-      setDone({ ...done, [r.id]: { link: `${location.origin}/a/${d.agent.token}`, phone: r.phone, email: r.email ?? null, name: r.name } });
+      const a = await api<{ id: string; token: string; existing: boolean }>(`/api/admin/access-requests/${r.id}/accept`, { method: "POST", json: { access: level[r.id] ?? "trial" } });
+      setDone((d) => ({ ...d, [r.id]: { link: `${location.origin}/a/${a.token}`, phone: r.phone, email: r.email ?? null, name: r.name, existing: a.existing } }));
       onCreated(); await load();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
+    finally { setBusy(null); }
   };
   const refuse = async (r: AccessReq) => { if (!confirm(`Refuser la demande de ${r.name} ?`)) return; await api(`/api/admin/access-requests/${r.id}`, { method: "PATCH", json: { status: "refused" } }); await load(); };
   const open = (list ?? []).filter((r) => r.status === "open");
@@ -221,7 +222,7 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
       {err && <p className="err">{err}</p>}
       {Object.entries(done).map(([rid, x]) => (
         <div key={rid} className="okbox">
-          ✓ Accès créé pour <b>{x.name}</b>.{" "}
+          ✓ {x.existing ? <>Utilisateur existant rattaché : <b>{x.name}</b> (niveau d&apos;accès inchangé).</> : <>Accès créé pour <b>{x.name}</b>.</>}{" "}
           <button className="link-btn" onClick={() => void navigator.clipboard.writeText(x.link)}>Copier le lien</button>
           {x.email && <>{" · "}<a href={`mailto:${x.email}?subject=${encodeURIComponent("Votre accès Mercato.help")}&body=${encodeURIComponent(waText(x))}`}>Envoyer par e-mail</a> <span className="sub">({x.email})</span></>}
           {(x.phone || !x.email) && <>{" · "}<a href={`https://wa.me/${(x.phone ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(waText(x))}`} target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp{x.phone ? "" : " (choisir le contact)"}</a></>}
@@ -240,7 +241,7 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
                 <select className="field" style={{ width: "auto" }} value={level[r.id] ?? "trial"} onChange={(e) => setLevel({ ...level, [r.id]: e.target.value as "trial" })} aria-label="Niveau d'accès">
                   <option value="trial">Essai</option><option value="full">Complet</option><option value="full_noagent">Complet sans agents</option><option value="team">Équipe</option>
                 </select>
-                <button className="btn" onClick={() => void accept(r)}>Accepter</button>
+                <button className="btn" disabled={busy !== null} onClick={() => void accept(r)}>{busy === r.id ? "…" : "Accepter"}</button>
                 <button className="btn ghost" onClick={() => void refuse(r)}>Refuser</button>
               </div>
             </li>
@@ -256,6 +257,68 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+type JobStatus = { job: string; label: string; every: string; lastStart: string | null; lastOk: string | null; lastError: string | null; lastErrorAt: string | null; runs24h: number; failed24h: number; late: boolean; running: boolean };
+type HealthData = { jobs: JobStatus[]; sources: { apiFootball: { usedToday: number | null; dailyBudget: number } | null; ai: boolean }; statuses: { visible: number; stale: number; errors: number }; mail: boolean };
+
+function ago(iso: string | null): string {
+  if (!iso) return "jamais";
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (m < 1) return "à l'instant";
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  return h < 48 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`;
+}
+
+/** Background jobs and data sources: green line when all is well, details when something is wrong. */
+function Health() {
+  const [h, setH] = useState<HealthData | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => { void api<HealthData>("/api/admin/health").then(setH).catch(() => setH(null)); }, []);
+  if (!h) return null;
+  const af = h.sources.apiFootball;
+  const afHigh = af && af.usedToday !== null && af.usedToday >= af.dailyBudget * 0.9;
+  const staleHigh = h.statuses.visible > 0 && h.statuses.stale / h.statuses.visible > 0.2;
+  const problems = [
+    ...h.jobs.filter((j) => j.late).map((j) => `${j.label} : dernier succès ${ago(j.lastOk)} (attendu ${j.every})`),
+    ...h.jobs.filter((j) => !j.late && j.failed24h > 0).map((j) => `${j.label} : ${j.failed24h} exécution(s) en erreur sur 24 h`),
+    ...(afHigh ? [`API-Football : ${af!.usedToday}/${af!.dailyBudget} appels utilisés aujourd'hui`] : []),
+    ...(staleHigh ? [`${h.statuses.stale} statuts visibles par les utilisateurs datent de plus de 3 jours`] : []),
+    ...(!h.mail ? ["Alertes e-mail désactivées (RESEND_API_KEY / NOTIFY_EMAIL manquants)"] : []),
+  ];
+  return (
+    <section className="card" style={problems.length ? { borderLeft: "4px solid var(--red)" } : undefined}>
+      <div className="row">
+        <h2 style={{ margin: 0 }}>{problems.length ? `⚠ ${problems.length} point(s) à surveiller` : "✓ Tâches automatiques OK"}</h2>
+        <span className="spacer" />
+        <button className="link-btn" onClick={() => setOpen(!open)}>{open ? "Masquer" : "Détails"}</button>
+      </div>
+      {problems.length > 0 && <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>{problems.map((p) => <li key={p} className="err" style={{ marginTop: 2 }}>{p}</li>)}</ul>}
+      {open && (
+        <div className="table-wrap" style={{ marginTop: 10 }}>
+          <table>
+            <thead><tr><th>Tâche</th><th>Fréquence</th><th>Dernier succès</th><th>24 h</th><th>Dernière erreur</th></tr></thead>
+            <tbody>
+              {h.jobs.map((j) => (
+                <tr key={j.job}>
+                  <td>{j.late ? "⚠ " : "✓ "}{j.label}{j.running ? " (en cours)" : ""}</td>
+                  <td className="sub">{j.every}</td>
+                  <td>{ago(j.lastOk)}</td>
+                  <td className="sub">{j.runs24h} exéc. · {j.failed24h} en erreur</td>
+                  <td className="sub" style={{ maxWidth: 360, whiteSpace: "pre-wrap" }}>{j.lastError ? `${ago(j.lastErrorAt)} : ${j.lastError.slice(0, 300)}` : "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="sub" style={{ marginTop: 8 }}>
+            API-Football : {af ? `${af.usedToday ?? "?"}/${af.dailyBudget} appels aujourd'hui` : "non configuré"} · IA : {h.sources.ai ? "configurée" : "non configurée"} ·
+            Statuts visibles : {h.statuses.visible} dont {h.statuses.stale} de plus de 3 jours, {h.statuses.errors} en erreur · Alertes e-mail : {h.mail ? "actives" : "désactivées"}
+          </p>
+        </div>
       )}
     </section>
   );
@@ -371,6 +434,7 @@ export default function AdminHome() {
             <div><a className="btn ghost" style={{ textDecoration: "none", display: "inline-block" }} href="/admin/carnet">Gérer le carnet →</a></div>
           </div>
         )}
+        <Health />
         <AccessRequests onCreated={() => void load()} />
         <Suggestions />
         <Reports />

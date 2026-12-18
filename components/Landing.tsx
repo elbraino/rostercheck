@@ -6,7 +6,7 @@ const MAIL = "frouga@proton.me";
 
 /** Public front door: closed tool, clear next step for invited users, and an access request that lands in the admin queue. */
 export function Landing() {
-  const [f, setF] = useState({ name: "", org: "", phone: "", email: "", referrer: "", message: "", website: "" });
+  const [f, setF] = useState({ name: "", org: "", phone: "", email: "", referrer: "", message: "", hpw: "" });
   const [state, setState] = useState<"idle" | "busy" | "sent" | string>("idle");
   const [open, setOpen] = useState(false);
   useEffect(() => { void fetch("/api/track", { method: "POST", keepalive: true }).catch(() => undefined); }, []);
@@ -66,7 +66,7 @@ export function Landing() {
               </div>
               <label>Recommandé par<input className="field" maxLength={100} placeholder="Nom d'un membre de l'équipe" value={f.referrer} onChange={set("referrer")} /></label>
               <label>Message<textarea className="field" rows={3} maxLength={500} value={f.message} onChange={set("message")} /></label>
-              <label className="gate-hp" aria-hidden="true">Site web<input tabIndex={-1} autoComplete="off" value={f.website} onChange={set("website")} /></label>
+              <label className="gate-hp" aria-hidden="true">Laisser vide<input name="hpw" tabIndex={-1} autoComplete="off" data-1p-ignore="true" data-lpignore="true" data-bwignore="true" data-form-type="other" value={f.hpw} onChange={set("hpw")} /></label>
               {state !== "idle" && state !== "busy" && <p className="err" role="alert">{state}</p>}
               <div className="gate-actions">
                 <button className="btn" disabled={state === "busy"}>{state === "busy" ? "Envoi…" : "Envoyer la demande"}</button>

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
 import { classifyAndStore, type ContactRow } from "@/lib/contacts";
 import { q } from "@/lib/db";
+import { runJob } from "@/lib/jobs";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? "";
   const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
+  return ok(await runJob("refresh", async () => {
   const limit = Math.min(Math.max(Number(process.env.CRON_BATCH ?? 40) || 40, 1), 200);
   const rows = await q<ContactRow>(
     `SELECT c.* FROM rc_contacts c
@@ -27,5 +29,6 @@ export async function GET(req: NextRequest) {
     [limit],
   );
   const res = await classifyAndStore(rows, true);
-  return ok({ candidates: rows.length, ...res });
+  return { candidates: rows.length, ...res };
+  }));
 }

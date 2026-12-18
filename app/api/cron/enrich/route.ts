@@ -8,6 +8,7 @@ import { runClubCheck } from "@/lib/clubcheck";
 import { backfillAfPhotos } from "@/lib/photos";
 import { refreshNews } from "@/lib/news";
 import { extractOrgs } from "@/lib/orgextract";
+import { checkLateJobs, runJob, type StepErrors } from "@/lib/jobs";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -26,11 +27,17 @@ export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET ?? "";
   const given = req.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ?? "";
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
+  const out = await runJob("enrich", (errs) => enrich(errs));
+  await checkLateJobs().catch(() => undefined);
+  return ok(out);
+}
+
+async function enrich(errs: StepErrors) {
   // Portraits for newly identified contacts (API-Football, independent of the AI key).
-  const photos = await backfillAfPhotos(8).catch(() => null);
+  const photos = await backfillAfPhotos(8).catch((e) => { errs.add("portraits", e); return null; });
   // Headlines for players and coaches (Google News, free), each once a day.
-  const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch(() => null);
-  if (!enrichConfigured()) return ok({ skipped: "OSINT_API_KEY missing", photos, news });
+  const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch((e) => { errs.add("actu", e); return null; });
+  if (!enrichConfigured()) return { skipped: "OSINT_API_KEY missing", photos, news };
   // First use of the AI budget: current club of players from Transfermarkt (source of truth).
   // Never checked first, then any active player not re-checked for 14 days.
   const stale = await q<ContactRow>(
@@ -42,10 +49,10 @@ export async function GET(req: NextRequest) {
   );
   const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
   // Club / function written in book labels (one batch per run).
-  await extractOrgs(30).catch(() => null);
+  await extractOrgs(30).catch((e) => { errs.add("club/fonction (IA)", e); return null; });
   const daily = Number(process.env.ENRICH_DAILY ?? 800);
   const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
-  if (today >= daily) return ok({ skipped: "daily cap", today, clubs: clubs.length });
+  if (today >= daily) return { skipped: "daily cap", today, clubs: clubs.length };
   const batch = Math.min(Number(process.env.ENRICH_BATCH ?? 5) || 5, 8, daily - today);
   const rows = await q<ContactRow>(
     `SELECT * FROM rc_contacts
@@ -68,11 +75,12 @@ export async function GET(req: NextRequest) {
         if (p.currentClub && fold(p.currentClub) !== fold(c.club ?? "")) await q("INSERT INTO rc_suggestions (id, contact_id, source, kind, value) VALUES ($1,$2,'ia','club',$3) ON CONFLICT DO NOTHING", [crypto.randomUUID(), c.id, p.currentClub]);
       }
       return p.confidence;
-    } catch {
+    } catch (e) {
+      errs.add(`vérification web (${c.name})`, e);
       return "error";
     }
   }));
   const players = await pickPlayers(Math.min(Number(process.env.REP_BATCH ?? 3) || 3, 5));
   const reps = await Promise.all(players.map((c) => processRepresentation(c)));
-  return ok({ processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length });
+  return { processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length };
 }

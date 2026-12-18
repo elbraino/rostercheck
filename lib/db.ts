@@ -133,6 +133,17 @@ CREATE TABLE IF NOT EXISTS rc_access_requests (
   resolved_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS rc_access_requests_time ON rc_access_requests (created_at DESC);
+CREATE INDEX IF NOT EXISTS rc_access_requests_email ON rc_access_requests (lower(email)) WHERE status = 'open';
+CREATE TABLE IF NOT EXISTS rc_job_runs (
+  id bigserial PRIMARY KEY,
+  job text NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  ok boolean,
+  summary jsonb,
+  error text
+);
+CREATE INDEX IF NOT EXISTS rc_job_runs_job ON rc_job_runs (job, started_at DESC);
 UPDATE rc_contacts SET news = NULL WHERE news IS NOT NULL AND (result->>'category' IS DISTINCT FROM 'tm_profile' OR COALESCE(role, 'unknown') IN ('agent','director','scout','staff'));
 -- One-off backfill of the history: AI changes applied automatically before it was recorded.
 INSERT INTO rc_suggestions (id, contact_id, source, kind, value, status, created_at, resolved_at, auto)

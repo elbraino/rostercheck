@@ -1,6 +1,6 @@
-import crypto from "node:crypto";
 import { type NextRequest } from "next/server";
-import { newAgentToken, planOf } from "@/lib/access";
+import { planOf } from "@/lib/access";
+import { insertAgent } from "@/lib/agents";
 import { q } from "@/lib/db";
 import { guardAdmin, jsonError, ok, readJson } from "@/lib/server";
 
@@ -32,7 +32,6 @@ export async function POST(req: NextRequest) {
   if (!name) return jsonError("Nom requis.", 400);
   const email = b?.email?.trim().slice(0, 200) || null;
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return jsonError("E-mail invalide.", 400);
-  const id = crypto.randomUUID();
-  await q("INSERT INTO rc_agents (id, name, email, token, team, full_until, quota_extra, hide_agents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)", [id, name, email, newAgentToken(), b?.access === "team", b?.access === "full" || b?.access === "full_noagent" ? new Date("2200-01-01") : null, Math.max(0, Math.min(100000, Number(b?.quota) || 0)), b?.access === "full_noagent"]);
+  const { id } = await insertAgent({ query: q }, { name, email, access: b?.access, quota: b?.quota });
   return ok({ id });
 }

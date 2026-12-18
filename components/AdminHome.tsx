@@ -263,7 +263,7 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
 }
 
 type JobStatus = { job: string; label: string; every: string; lastStart: string | null; lastOk: string | null; lastError: string | null; lastErrorAt: string | null; runs24h: number; failed24h: number; late: boolean; running: boolean };
-type HealthData = { jobs: JobStatus[]; sources: { apiFootball: { usedToday: number | null; dailyBudget: number } | null; ai: boolean }; statuses: { visible: number; stale: number; errors: number }; mail: boolean };
+type HealthData = { jobs: JobStatus[]; sources: { apiFootball: { usedToday: number | null; dailyBudget: number; hour: { target: number; usedHour: number } | null; plan: { perDay: number | null; perMinute: number | null } } | null; ai: boolean }; statuses: { visible: number; stale: number; errors: number; players: number; playersAf: number; playersUnchecked: number }; mail: boolean };
 
 function ago(iso: string | null): string {
   if (!iso) return "jamais";
@@ -315,7 +315,8 @@ function Health() {
             </tbody>
           </table>
           <p className="sub" style={{ marginTop: 8 }}>
-            API-Football : {af ? `${af.usedToday ?? "?"}/${af.dailyBudget} appels aujourd'hui` : "non configuré"} · IA : {h.sources.ai ? "configurée" : "non configurée"} ·
+            API-Football : {af ? `${af.usedToday ?? "?"}/${af.dailyBudget} appels aujourd'hui${af.hour ? ` (cette heure ${af.hour.usedHour}/${af.hour.target})` : ""}${af.plan.perDay ? ` · forfait ${af.plan.perDay}/jour` : ""}` : "non configuré"} ·
+            Joueurs : {h.statuses.players} dont {h.statuses.playersAf} avec statut API-Football, {h.statuses.playersUnchecked} jamais vérifiés · IA : {h.sources.ai ? "configurée" : "non configurée"} ·
             Statuts visibles : {h.statuses.visible} dont {h.statuses.stale} de plus de 3 jours, {h.statuses.errors} en erreur · Alertes e-mail : {h.mail ? "actives" : "désactivées"}
           </p>
         </div>

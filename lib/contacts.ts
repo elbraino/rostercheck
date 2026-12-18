@@ -36,7 +36,7 @@ export type ContactRow = {
 };
 
 export function toInput(r: ContactRow): ContactInput {
-  return { ref: r.id, name: r.name, birthYear: r.birth_year, club: r.club, nationality: r.nationality, label: r.label, role: r.role, pinWikidataId: r.pin_wikidata, pinApiFootballId: r.pin_af, excludeQids: r.excluded_qids ?? [], phones: r.phones };
+  return { ref: r.id, name: r.name, birthYear: r.birth_year, club: r.club, nationality: r.nationality, label: r.label, role: r.role, pinWikidataId: r.pin_wikidata, pinApiFootballId: r.pin_af, excludeQids: r.excluded_qids ?? [], phones: r.phones, knownAf: r.result?.afProfile ?? null };
 }
 
 /** Classify (or refresh) the given contacts and persist results. */

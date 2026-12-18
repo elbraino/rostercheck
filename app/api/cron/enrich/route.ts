@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 
 async function enrich(errs: StepErrors) {
   // Portraits for newly identified contacts (API-Football, independent of the AI key).
-  const photos = await backfillAfPhotos(8).catch((e) => { errs.add("portraits", e); return null; });
+  const photos = await backfillAfPhotos(Number(process.env.PHOTO_BATCH ?? 8) || 8).catch((e) => { errs.add("portraits", e); return null; });
   // Headlines for players and coaches (Google News, free), each once a day.
   const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch((e) => { errs.add("actu", e); return null; });
   if (!enrichConfigured()) return { skipped: "OSINT_API_KEY missing", photos, news };

@@ -39,9 +39,37 @@ export function apiFootballEnabled(): boolean {
 const recent: number[] = [];
 const envInt = (k: string, d: number) => { const n = Number(process.env[k]); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
 
-/** Plan guards: per-minute spacing (AF_RPM, default 10 = free plan) and a daily budget (AF_DAILY, default 95). */
+/**
+ * Limits API-Football reports on every response (plan per day and per minute, what is left today).
+ * They cap the env settings, so a plan change or calls made elsewhere with the same key are respected.
+ */
+const live: { perDay: number | null; perMinute: number | null; remainingDay: number | null; at: number } = { perDay: null, perMinute: null, remainingDay: null, at: 0 };
+function readLimits(res: Response) {
+  const n = (h: string) => { const v = Number(res.headers.get(h)); return Number.isFinite(v) && res.headers.get(h) !== null ? v : null; };
+  live.perDay = n("x-ratelimit-requests-limit") ?? live.perDay;
+  live.remainingDay = n("x-ratelimit-requests-remaining") ?? live.remainingDay;
+  live.perMinute = n("x-ratelimit-limit") ?? live.perMinute;
+  live.at = Date.now();
+}
+/** Calls kept back for the plan's own margin (API-Football's day resets at 00:00 UTC, like ours). */
+const HARD_STOP_REMAINING = 30;
+
+/** Daily budget for this app: AF_DAILY (default 95, free plan), never above the plan's own daily limit. */
+export function afDailyBudget(): number {
+  const env = envInt("AF_DAILY", 95);
+  return live.perDay ? Math.min(env, live.perDay) : env;
+}
+/** Share of the daily budget the background refresh may use; the rest stays for imports and manual checks. */
+export function afBackgroundShare(): number {
+  const pct = Number(process.env.AF_BACKGROUND_PCT ?? 85);
+  return Number.isFinite(pct) && pct > 0 && pct <= 100 ? pct / 100 : 0.85;
+}
+export function afLiveLimits() { return { ...live }; }
+
+/** Plan guards: per-minute spacing (AF_RPM, capped by the plan's reported limit) and the daily budget. */
 async function budget(): Promise<void> {
-  const rpm = envInt("AF_RPM", 10);
+  const rpm = Math.max(1, Math.min(envInt("AF_RPM", 10), live.perMinute ? Math.floor(live.perMinute * 0.9) : Infinity));
+  if (live.remainingDay !== null && live.remainingDay <= HARD_STOP_REMAINING && Date.now() - live.at < 30 * 60_000) throw new UpstreamError("API-Football: plan daily limit almost reached");
   for (;;) {
     const now = Date.now();
     while (recent.length && now - recent[0] > 60_000) recent.shift();
@@ -50,15 +78,34 @@ async function budget(): Promise<void> {
     if (wait > 8_000) throw new UpstreamError("API-Football: per-minute budget reached");
     await new Promise((r) => setTimeout(r, wait));
   }
-  const day = new Date().toISOString().slice(0, 10);
-  const [row] = await q<{ n: number }>(
-    `INSERT INTO rc_cache (key, payload, fetched_at) VALUES ($1, '{"n":1}', now())
+  const iso = new Date().toISOString();
+  // One statement bumps both the day and the hour counters.
+  const rows = await q<{ key: string; n: number }>(
+    `INSERT INTO rc_cache (key, payload, fetched_at) VALUES ($1, '{"n":1}', now()), ($2, '{"n":1}', now())
      ON CONFLICT (key) DO UPDATE SET payload = jsonb_build_object('n', (rc_cache.payload->>'n')::int + 1), fetched_at = now()
-     RETURNING (payload->>'n')::int AS n`,
-    [`af:${day}`],
+     RETURNING key, (payload->>'n')::int AS n`,
+    [`af:${iso.slice(0, 10)}`, `afh:${iso.slice(0, 13)}`],
   );
-  if (row.n > envInt("AF_DAILY", 95)) throw new UpstreamError("API-Football: daily budget reached");
+  const day = rows.find((r) => r.key.startsWith("af:"))?.n ?? 0;
+  if (day > afDailyBudget()) throw new UpstreamError("API-Football: daily budget reached");
   recent.push(Date.now());
+}
+
+export async function afUsedThisHour(): Promise<number> {
+  const [row] = await q<{ n: number }>("SELECT (payload->>'n')::int AS n FROM rc_cache WHERE key = $1", [`afh:${new Date().toISOString().slice(0, 13)}`]);
+  return row?.n ?? 0;
+}
+
+/**
+ * Calls the background refresh may still make this hour: the background share of today's budget
+ * not yet spent, spread evenly over the hours left in the UTC day (so the quota lasts all day).
+ */
+export async function afHourlyAllowance(): Promise<{ allowance: number; target: number; usedHour: number; usedDay: number }> {
+  const [usedDay, usedHour] = await Promise.all([afUsedToday(), afUsedThisHour()]);
+  const hoursLeft = 24 - new Date().getUTCHours(); // includes the current hour
+  const pool = Math.floor(afDailyBudget() * afBackgroundShare()) - (usedDay - usedHour);
+  const target = Math.max(0, Math.floor(pool / hoursLeft));
+  return { allowance: Math.max(0, target - usedHour), target, usedHour, usedDay };
 }
 
 export async function afUsedToday(): Promise<number> {
@@ -71,7 +118,7 @@ async function call<T>(path: string, params: Record<string, string | number>): P
   if (!key) throw new UpstreamError("API_FOOTBALL_KEY not configured");
   await budget();
   const qs = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)]));
-  const data = await fetchJson<Envelope<T>>(`${BASE}/${path}?${qs}`, { headers: { "x-apisports-key": key } });
+  const data = await fetchJson<Envelope<T>>(`${BASE}/${path}?${qs}`, { headers: { "x-apisports-key": key } }, 8000, readLimits);
   const errs = data.errors;
   const hasErrors = Array.isArray(errs) ? errs.length > 0 : errs && typeof errs === "object" && Object.keys(errs).length > 0;
   if (hasErrors) throw new UpstreamError(`API-Football: ${JSON.stringify(errs)}`);

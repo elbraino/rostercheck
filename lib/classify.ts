@@ -181,10 +181,14 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
     // Optional live enrichment for active players (API-Football, matched by exact birth date)
     let af: AfCandidate | null = null;
     let afStatus: AfStatus | null = null;
+    let afCheckedAt: string | null = null;
     if (deps.afSearch && deps.afStatus && st.profile === "player" && p.birthDate) {
       try {
-        af = (await deps.afSearch(displayName(p, c.name))).find((x) => x.score >= 0.75 && x.birth?.date === p.birthDate) ?? null;
+        // Same person as last run (same birth date): reuse the matched id instead of searching again.
+        const known = c.knownAf && c.knownAf.birth?.date === p.birthDate ? { ...c.knownAf, injured: null, score: 1 } : null;
+        af = known ?? (await deps.afSearch(displayName(p, c.name))).find((x) => x.score >= 0.75 && x.birth?.date === p.birthDate) ?? null;
         if (af) { afStatus = await deps.afStatus(af); sources.push("api-football"); }
+        afCheckedAt = nowIso;
       } catch { /* enrichment is best effort */ }
     }
     let coachNow: { team: string; since: string | null } | null = null;
@@ -208,6 +212,8 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       altProfile: tm1 ? null : p.altProfiles[0] ?? null,
       wikidataId: p.wikidataId,
       apiFootballId: af?.id ?? null,
+      afProfile: af && afStatus ? { id: af.id, name: af.name, firstname: af.firstname, lastname: af.lastname, birth: af.birth, nationality: af.nationality, photo: af.photo, position: af.position ?? null } : null,
+      afCheckedAt,
       birthDate: p.birthDate,
       age: ageOf(p.birthDate, now),
       nationality: p.nationality,

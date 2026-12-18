@@ -15,7 +15,12 @@ export type ContactInput = {
   pinApiFootballId?: number | null;
   /** Wikidata people the team said are NOT this contact */
   excludeQids?: string[];
+  /** API-Football profile matched on the previous run: reused to skip the name search (1 call saved per refresh). */
+  knownAf?: AfSnapshot | null;
 };
+
+/** The API-Football profile fields a status refresh needs, stored with the result. */
+export type AfSnapshot = { id: number; name: string; firstname: string | null; lastname: string | null; birth: { date: string | null; country: string | null }; nationality: string | null; photo: string | null; position?: string | null };
 
 export type Category =
   | "tm_profile" // person identified, Transfermarkt profile exists
@@ -58,6 +63,9 @@ export type ContactResult = {
   altProfile?: { source: string; url: string } | null;
   wikidataId?: string | null;
   apiFootballId?: number | null;
+  afProfile?: AfSnapshot | null;
+  /** When the API-Football step last ran to completion (matched or not). */
+  afCheckedAt?: string | null;
   birthDate?: string | null;
   age?: number | null;
   nationality?: string | null;

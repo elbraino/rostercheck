@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const WA = "212638817905";
+const MAIL = "frouga@proton.me";
 
 /** Public front door: closed tool, clear next step for invited users, and an access request that lands in the admin queue. */
 export function Landing() {
@@ -38,7 +38,7 @@ export function Landing() {
             <li>Lisez et acceptez les conditions d&apos;accès.</li>
             <li>Ajoutez l&apos;app à votre écran d&apos;accueil pour la retrouver en un geste.</li>
           </ol>
-          <p className="gate-note">Le lien ne marche pas ou vous avez changé de téléphone ? <a href={`https://wa.me/${WA}?text=${encodeURIComponent("Bonjour, mon lien Mercato.help ne fonctionne pas.")}`} target="_blank" rel="noopener noreferrer">Écrivez-nous sur WhatsApp</a>.</p>
+          <p className="gate-note">Le lien ne marche pas ou vous avez changé de téléphone ? <a href={`mailto:${MAIL}?subject=${encodeURIComponent("Mon lien Mercato.help ne fonctionne pas")}`}>Écrivez-nous par e-mail</a>.</p>
         </div>
 
         <div className="gate-card">
@@ -46,14 +46,14 @@ export function Landing() {
           {state === "sent" ? (
             <div className="gate-sent" role="status">
               <p><b>Demande envoyée.</b></p>
-              <p>Nous revenons vers vous par WhatsApp ou e-mail si elle est acceptée.</p>
+              <p>Nous revenons vers vous par e-mail si elle est acceptée.</p>
             </div>
           ) : !open ? (
             <>
               <p className="gate-note" style={{ marginTop: 0 }}>Vous travaillez avec l&apos;équipe ou vous y êtes recommandé ? Présentez-vous, nous étudions chaque demande.</p>
               <div className="gate-actions">
                 <button className="btn" onClick={() => setOpen(true)}>Remplir la demande</button>
-                <a className="btn ghost" href={`https://wa.me/${WA}?text=${encodeURIComponent("Bonjour, je souhaite un accès à Mercato.help.")}`} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+                <a className="btn ghost" href={`mailto:${MAIL}?subject=${encodeURIComponent("Demande d'accès à Mercato.help")}`}>E-mail</a>
               </div>
             </>
           ) : (
@@ -61,8 +61,8 @@ export function Landing() {
               <label>Nom et prénom *<input className="field" required minLength={2} maxLength={100} autoComplete="name" value={f.name} onChange={set("name")} /></label>
               <label>Agence ou club<input className="field" maxLength={120} autoComplete="organization" value={f.org} onChange={set("org")} /></label>
               <div className="gate-two">
-                <label>Téléphone (WhatsApp)<input className="field" type="tel" inputMode="tel" maxLength={30} placeholder="+212 6…" autoComplete="tel" value={f.phone} onChange={set("phone")} /></label>
-                <label>E-mail<input className="field" type="email" maxLength={160} autoComplete="email" value={f.email} onChange={set("email")} /></label>
+                <label>Téléphone<input className="field" type="tel" inputMode="tel" maxLength={30} placeholder="+212 6…" autoComplete="tel" value={f.phone} onChange={set("phone")} /></label>
+                <label>E-mail *<input className="field" type="email" required maxLength={160} autoComplete="email" value={f.email} onChange={set("email")} /></label>
               </div>
               <label>Recommandé par<input className="field" maxLength={100} placeholder="Nom d'un membre de l'équipe" value={f.referrer} onChange={set("referrer")} /></label>
               <label>Message<textarea className="field" rows={3} maxLength={500} value={f.message} onChange={set("message")} /></label>
@@ -72,7 +72,7 @@ export function Landing() {
                 <button className="btn" disabled={state === "busy"}>{state === "busy" ? "Envoi…" : "Envoyer la demande"}</button>
                 <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Annuler</button>
               </div>
-              <p className="gate-fine">Un numéro ou un e-mail est nécessaire pour vous répondre. Vos informations servent uniquement à traiter la demande.</p>
+              <p className="gate-fine">Nous répondons par e-mail. Vos informations servent uniquement à traiter la demande.</p>
             </form>
           )}
         </div>

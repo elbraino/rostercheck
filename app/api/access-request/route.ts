@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
   const referrer = clean(b.referrer, 100);
   const message = clean(b.message, 500);
   if (name.length < 2) return jsonError("Indiquez votre nom.", 400);
-  if (!phone && !email) return jsonError("Indiquez un numéro ou un e-mail pour qu'on vous réponde.", 400);
+  if (!email) return jsonError("Indiquez un e-mail pour qu'on vous réponde.", 400);
   if (phone && !/^\+?[0-9 ().-]{6,30}$/.test(phone)) return jsonError("Numéro invalide (format international, ex. +212 6…).", 400);
   if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return jsonError("E-mail invalide.", 400);
   const { ip, ua } = client(req);

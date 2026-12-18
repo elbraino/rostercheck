@@ -10,7 +10,7 @@ export function Landing() {
   const [state, setState] = useState<"idle" | "busy" | "sent" | string>("idle");
   const [open, setOpen] = useState(false);
   useEffect(() => { void fetch("/api/track", { method: "POST", keepalive: true }).catch(() => undefined); }, []);
-  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setF({ ...f, [k]: e.target.value });
+  const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => { setF({ ...f, [k]: e.target.value }); if (state !== "idle" && state !== "busy") setState("idle"); };
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
     setState("busy");
@@ -38,7 +38,7 @@ export function Landing() {
             <li>Lisez et acceptez les conditions d&apos;accès.</li>
             <li>Ajoutez l&apos;app à votre écran d&apos;accueil pour la retrouver en un geste.</li>
           </ol>
-          <p className="gate-note">Le lien ne marche pas ou vous avez changé de téléphone ? <a href={`mailto:${MAIL}?subject=${encodeURIComponent("Mon lien Mercato.help ne fonctionne pas")}`}>Écrivez-nous par e-mail</a>.</p>
+          <p className="gate-note">Le lien ne marche pas ou vous avez changé de téléphone ? Écrivez-nous : <a href={`mailto:${MAIL}?subject=${encodeURIComponent("Mon lien Mercato.help ne fonctionne pas")}`}>{MAIL}</a></p>
         </div>
 
         <div className="gate-card">
@@ -53,8 +53,8 @@ export function Landing() {
               <p className="gate-note" style={{ marginTop: 0 }}>Vous travaillez avec l&apos;équipe ou vous y êtes recommandé ? Présentez-vous, nous étudions chaque demande.</p>
               <div className="gate-actions">
                 <button className="btn" onClick={() => setOpen(true)}>Remplir la demande</button>
-                <a className="btn ghost" href={`mailto:${MAIL}?subject=${encodeURIComponent("Demande d'accès à Mercato.help")}`}>E-mail</a>
               </div>
+              <p className="gate-fine" style={{ marginTop: 10 }}>Ou par e-mail : <a href={`mailto:${MAIL}?subject=${encodeURIComponent("Demande d'accès à Mercato.help")}`}>{MAIL}</a></p>
             </>
           ) : (
             <form className="gate-form" onSubmit={send}>
@@ -70,7 +70,7 @@ export function Landing() {
               {state !== "idle" && state !== "busy" && <p className="err" role="alert">{state}</p>}
               <div className="gate-actions">
                 <button className="btn" disabled={state === "busy"}>{state === "busy" ? "Envoi…" : "Envoyer la demande"}</button>
-                <button type="button" className="btn ghost" onClick={() => setOpen(false)}>Annuler</button>
+                <button type="button" className="btn ghost" onClick={() => { setOpen(false); setState("idle"); }}>Annuler</button>
               </div>
               <p className="gate-fine">Nous répondons par e-mail. Vos informations servent uniquement à traiter la demande.</p>
             </form>

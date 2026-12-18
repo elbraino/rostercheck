@@ -191,7 +191,7 @@ type AccessReq = { id: string; name: string; org: string | null; phone: string |
 function AccessRequests({ onCreated }: { onCreated: () => void }) {
   const [list, setList] = useState<AccessReq[] | null>(null);
   const [level, setLevel] = useState<Record<string, "trial" | "full" | "full_noagent" | "team">>({});
-  const [done, setDone] = useState<Record<string, { link: string; phone: string | null; name: string }>>({});
+  const [done, setDone] = useState<Record<string, { link: string; phone: string | null; email: string | null; name: string }>>({});
   const [showOld, setShowOld] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const load = useCallback(async () => { try { setList((await api<{ requests: AccessReq[] }>("/api/admin/access-requests")).requests); } catch { setList([]); } }, []);
@@ -202,7 +202,7 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
       const { id } = await api<{ id: string }>("/api/admin/agents", { method: "POST", json: { name: r.org ? `${r.name} (${r.org})` : r.name, email: r.email ?? undefined, access: level[r.id] ?? "trial" } });
       await api(`/api/admin/access-requests/${r.id}`, { method: "PATCH", json: { status: "accepted", agentId: id } });
       const d = await api<{ agent: { token: string } }>(`/api/admin/agents/${id}`);
-      setDone({ ...done, [r.id]: { link: `${location.origin}/a/${d.agent.token}`, phone: r.phone, name: r.name } });
+      setDone({ ...done, [r.id]: { link: `${location.origin}/a/${d.agent.token}`, phone: r.phone, email: r.email ?? null, name: r.name } });
       onCreated(); await load();
     } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
   };
@@ -222,8 +222,9 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
       {Object.entries(done).map(([rid, x]) => (
         <div key={rid} className="okbox">
           ✓ Accès créé pour <b>{x.name}</b>.{" "}
-          <button className="link-btn" onClick={() => void navigator.clipboard.writeText(x.link)}>Copier le lien</button>{" · "}
-          <a href={`https://wa.me/${(x.phone ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(waText(x))}`} target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp{x.phone ? "" : " (choisir le contact)"}</a>
+          <button className="link-btn" onClick={() => void navigator.clipboard.writeText(x.link)}>Copier le lien</button>
+          {x.email && <>{" · "}<a href={`mailto:${x.email}?subject=${encodeURIComponent("Votre accès Mercato.help")}&body=${encodeURIComponent(waText(x))}`}>Envoyer par e-mail</a> <span className="sub">({x.email})</span></>}
+          {(x.phone || !x.email) && <>{" · "}<a href={`https://wa.me/${(x.phone ?? "").replace(/\D/g, "")}?text=${encodeURIComponent(waText(x))}`} target="_blank" rel="noopener noreferrer">Envoyer par WhatsApp{x.phone ? "" : " (choisir le contact)"}</a></>}
         </div>
       ))}
       {open.length > 0 && (

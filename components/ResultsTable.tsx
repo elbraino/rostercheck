@@ -1,6 +1,7 @@
 "use client";
 
 import { verifyLevel } from "@/lib/verifyLevel";
+import { countryFromNationality, countryFromPhones } from "@/lib/countries";
 import { useEffect, useMemo, useState } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Category, ContactResult, ContactRole, Profile } from "@/lib/types";
@@ -316,7 +317,7 @@ function ContactList({ rows, admin = false, onReport, onSuggest, onTrack, onVeri
           </label>
           <label>Nationalité
             <select className="field" value={adv.nat} onChange={(e) => setAdv({ ...adv, nat: e.target.value })}>
-              <option value="">Toutes</option>{facets.nat.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
+              <option value="">Toutes</option>{facets.nat.map(([v, n]) => { const c = countryFromNationality(v); return <option key={v} value={v}>{c ? `${c.flag} ${c.name}` : v} ({n})</option>; })}
             </select>
           </label>
           <label>Pays du club
@@ -502,7 +503,12 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
     );
   }
 
-  const meta = [roleLabel, x.age ? `${x.age} ans` : null, x.nationality, x.position].filter(Boolean).join(" · ");
+  // Country: nationality when known, else the phone number's country code.
+  const natCountry = countryFromNationality(x.nationality);
+  const phoneCountry = natCountry || x.nationality ? null : countryFromPhones(r.phones);
+  const country = natCountry ?? phoneCountry;
+  const countryText = country ? `${country.flag} ${country.name}` : x.nationality ?? null;
+  const meta = [roleLabel, x.age ? `${x.age} ans` : null, x.position].filter(Boolean).join(" · ");
   const identified = x.matchedName && fold(x.matchedName) !== fold(r.name) ? x.matchedName : null;
   const profile = x.category === "tm_profile" || x.category === "to_verify" ? x.profile ?? "unknown" : null;
 
@@ -521,7 +527,12 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
           <div className="cid">
             <div className="cname">{r.name}{r.team && <span className="teambadge" title="Visible par l'équipe uniquement">🔒 équipe</span>}</div>
             {identified && <div className="cmeta">= {identified}</div>}
-            {meta && <div className="cmeta">{meta}</div>}
+            {(meta || countryText) && (
+              <div className="cmeta">
+                {meta}{meta && countryText ? " · " : ""}
+                {countryText && <span className="ccountry" title={phoneCountry ? "D'après l'indicatif téléphonique" : "Nationalité"}>{countryText}</span>}
+              </div>
+            )}
           </div>
           {x.transfermarktUrl
             ? <a className="tm-btn" href={x.transfermarktUrl} target="_blank" rel="noopener noreferrer" onClick={() => onTrack?.("transfermarkt", r.id)}>Transfermarkt <span aria-hidden="true">↗</span></a>

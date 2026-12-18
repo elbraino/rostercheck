@@ -263,7 +263,7 @@ function AccessRequests({ onCreated }: { onCreated: () => void }) {
 }
 
 type JobStatus = { job: string; label: string; every: string; lastStart: string | null; lastOk: string | null; lastError: string | null; lastErrorAt: string | null; runs24h: number; failed24h: number; late: boolean; running: boolean };
-type HealthData = { jobs: JobStatus[]; sources: { apiFootball: { usedToday: number | null; dailyBudget: number; hour: { target: number; usedHour: number } | null; plan: { perDay: number | null; perMinute: number | null } } | null; ai: boolean }; statuses: { visible: number; stale: number; errors: number; players: number; playersAf: number; playersUnchecked: number }; mail: boolean };
+type HealthData = { jobs: JobStatus[]; sources: { apiFootball: { usedToday: number | null; dailyBudget: number; hour: { target: number; usedHour: number } | null; plan: { perDay: number | null; perMinute: number | null } } | null; ai: boolean; aiCredit: { since: string; message: string } | null }; statuses: { visible: number; stale: number; errors: number; players: number; playersAf: number; playersUnchecked: number }; mail: boolean };
 
 function ago(iso: string | null): string {
   if (!iso) return "jamais";
@@ -286,6 +286,7 @@ function Health() {
   const problems = [
     ...h.jobs.filter((j) => j.late).map((j) => `${j.label} : dernier succès ${ago(j.lastOk)} (attendu ${j.every})`),
     ...h.jobs.filter((j) => !j.late && j.failed24h > 0).map((j) => `${j.label} : ${j.failed24h} exécution(s) en erreur sur 24 h`),
+    ...(h.sources.aiCredit ? [`Crédit IA épuisé (depuis ${ago(h.sources.aiCredit.since).replace("il y a ", "")}) : vérifications web en pause. Rechargez le compte Unlid (unlid.ai/account/billing), elles reprennent seules.`] : []),
     ...(afHigh ? [`API-Football : ${af!.usedToday}/${af!.dailyBudget} appels utilisés aujourd'hui`] : []),
     ...(staleHigh ? [`${h.statuses.stale} statuts visibles par les utilisateurs datent de plus de 3 jours`] : []),
     ...(!h.mail ? ["Alertes e-mail désactivées (RESEND_API_KEY / NOTIFY_EMAIL manquants)"] : []),
@@ -316,7 +317,7 @@ function Health() {
           </table>
           <p className="sub" style={{ marginTop: 8 }}>
             API-Football : {af ? `${af.usedToday ?? "?"}/${af.dailyBudget} appels aujourd'hui${af.hour ? ` (cette heure ${af.hour.usedHour}/${af.hour.target})` : ""}${af.plan.perDay ? ` · forfait ${af.plan.perDay}/jour` : ""}` : "non configuré"} ·
-            Joueurs : {h.statuses.players} dont {h.statuses.playersAf} avec statut API-Football, {h.statuses.playersUnchecked} jamais vérifiés · IA : {h.sources.ai ? "configurée" : "non configurée"} ·
+            Joueurs : {h.statuses.players} dont {h.statuses.playersAf} avec statut API-Football, {h.statuses.playersUnchecked} jamais vérifiés · IA : {!h.sources.ai ? "non configurée" : h.sources.aiCredit ? "crédit épuisé" : "configurée"} ·
             Statuts visibles : {h.statuses.visible} dont {h.statuses.stale} de plus de 3 jours, {h.statuses.errors} en erreur · Alertes e-mail : {h.mail ? "actives" : "désactivées"}
           </p>
         </div>

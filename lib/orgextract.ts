@@ -1,5 +1,6 @@
 import { q } from "./db";
 import { extractJson } from "./enrich";
+import { aiFail } from "./ai";
 
 /** Club / function read by the AI from the phone-book label only (no web search). */
 export type OrgAi = { club: string | null; country: string | null; fn: string | null; agency: string | null; at: string };
@@ -40,7 +41,7 @@ export async function extractOrgs(limit = 30): Promise<{ checked: number; withCl
     }),
   });
   const d = await res.json().catch(() => null);
-  if (!res.ok) throw new Error(`IA : ${d?.error?.message ?? res.status}`);
+  if (!res.ok) await aiFail(res.status, d);
   const msg = d?.choices?.[0]?.message ?? {};
   const text = String((typeof msg.content === "string" && msg.content.trim() ? msg.content : msg.reasoning_content ?? "") || "");
   const j = extractJson(text) as { items?: Array<Record<string, unknown>> };

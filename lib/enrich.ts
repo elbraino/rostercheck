@@ -1,4 +1,5 @@
 import type { ContactRow } from "./contacts";
+import { aiFail } from "./ai";
 
 /**
  * Identity enrichment through an OpenAI-compatible LLM gateway with web search (e.g. unlid.ai).
@@ -67,7 +68,7 @@ export async function enrichContact(c: ContactRow): Promise<EnrichProposal> {
       }),
     });
     const d = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`IA : ${d?.error?.message ?? res.status}`);
+    if (!res.ok) await aiFail(res.status, d);
     const msg = d?.choices?.[0]?.message ?? {};
     const text: string = (typeof msg.content === "string" && msg.content.trim() ? msg.content : msg.reasoning_content ?? msg.reasoning ?? "") as string;
     let j: Record<string, unknown>;

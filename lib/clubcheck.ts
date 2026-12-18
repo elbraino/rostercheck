@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import type { ContactRow } from "./contacts";
 import { q } from "./db";
 import type { ContactResult } from "./types";
+import { aiFail } from "./ai";
 
 /**
  * Current-club check for players by web search (Transfermarkt, club / league sites, recent press).
@@ -82,7 +83,7 @@ export async function checkClub(c: ContactRow): Promise<Omit<ClubCheck, "checked
       }),
     });
     const d = await res.json().catch(() => null);
-    if (!res.ok) throw new Error(`IA : ${d?.error?.message ?? res.status}`);
+    if (!res.ok) await aiFail(res.status, d);
     const m = d?.choices?.[0]?.message ?? {};
     const text: string = (typeof m.content === "string" && m.content.trim() ? m.content : m.reasoning_content ?? "") as string;
     const s = text.indexOf("{"), e = text.lastIndexOf("}");

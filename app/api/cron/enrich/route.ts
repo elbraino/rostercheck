@@ -8,7 +8,8 @@ import { runClubCheck } from "@/lib/clubcheck";
 import { backfillAfPhotos } from "@/lib/photos";
 import { refreshNews } from "@/lib/news";
 import { extractOrgs } from "@/lib/orgextract";
-import { checkLateJobs, runJob, type StepErrors } from "@/lib/jobs";
+import { AiNoCredit, aiCreditProblem, aiPaused, clearAiCreditIfOk } from "@/lib/ai";
+import { alertOnce, checkLateJobs, runJob, type StepErrors } from "@/lib/jobs";
 import { jsonError, ok } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -38,6 +39,17 @@ async function enrich(errs: StepErrors) {
   // Headlines for players and coaches (Google News, free), each once a day.
   const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch((e) => { errs.add("actu", e); return null; });
   if (!enrichConfigured()) return { skipped: "OSINT_API_KEY missing", photos, news };
+  // Out of AI credit: no AI calls for a while (one alert, shown in the admin panel); portraits and news still run.
+  if (await aiPaused()) return { skipped: "crédit IA épuisé", photos, news };
+  const aiStart = new Date();
+  /** Records a step error, except "no credit" (aiFail already flagged it; reported once for the run). */
+  const fail = (step: string) => (e: unknown) => { if (!(e instanceof AiNoCredit)) errs.add(step, e); return null; };
+  /** Credit ran out during this run: one alert, and the rest of the AI steps wait for the next run. */
+  const outOfCredit = async (partial: object) => {
+    const p = await aiCreditProblem();
+    await alertOnce("ai:credit", "Mercato.help : crédit IA épuisé", `${p?.message ?? ""}\n\nLes vérifications web sont en pause ; elles reprennent seules une fois le compte rechargé.`, 24);
+    return { ...partial, photos, news, skipped: "crédit IA épuisé" };
+  };
   // First use of the AI budget: current club of players from Transfermarkt (source of truth).
   // Never checked first, then any active player not re-checked for 14 days.
   const stale = await q<ContactRow>(
@@ -48,11 +60,13 @@ async function enrich(errs: StepErrors) {
     [Math.min(Number(process.env.CLUB_BATCH ?? 3) || 3, 6)],
   );
   const clubs = await Promise.all(stale.map((c) => runClubCheck(c)));
+  if (await aiPaused()) return outOfCredit({ clubs: clubs.length });
   // Club / function written in book labels (one batch per run).
-  await extractOrgs(30).catch((e) => { errs.add("club/fonction (IA)", e); return null; });
+  await extractOrgs(30).catch(fail("club/fonction (IA)"));
+  if (await aiPaused()) return outOfCredit({ clubs: clubs.length });
   const daily = Number(process.env.ENRICH_DAILY ?? 800);
   const [{ n: today }] = await q<{ n: number }>("SELECT COUNT(*)::int AS n FROM rc_contacts WHERE (enrichment->>'checkedAt')::timestamptz > now() - interval '1 day'");
-  if (today >= daily) return { skipped: "daily cap", today, clubs: clubs.length };
+  if (today >= daily) return { skipped: "daily cap", today, clubs: clubs.length, photos, news };
   const batch = Math.min(Number(process.env.ENRICH_BATCH ?? 5) || 5, 8, daily - today);
   const rows = await q<ContactRow>(
     `SELECT * FROM rc_contacts
@@ -76,11 +90,14 @@ async function enrich(errs: StepErrors) {
       }
       return p.confidence;
     } catch (e) {
-      errs.add(`vérification web (${c.name})`, e);
+      fail(`vérification web (${c.name})`)(e);
       return "error";
     }
   }));
   const players = await pickPlayers(Math.min(Number(process.env.REP_BATCH ?? 3) || 3, 5));
   const reps = await Promise.all(players.map((c) => processRepresentation(c)));
-  return { processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length };
+  const out = { processed: rows.length, results: done, today: today + rows.length, representation: reps, clubs: clubs.length, photos, news };
+  if (await aiPaused()) return outOfCredit(out);
+  await clearAiCreditIfOk(aiStart);
+  return out;
 }

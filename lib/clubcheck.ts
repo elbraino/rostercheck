@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { ContactRow } from "./contacts";
 import { q } from "./db";
 import type { ContactResult } from "./types";
-import { aiFail } from "./ai";
+import { aiEnabled, aiFail } from "./ai";
 
 /**
  * Current-club check for players by web search (Transfermarkt, club / league sites, recent press).
@@ -59,7 +59,7 @@ Reply with ONE JSON object only:
 
 export async function checkClub(c: ContactRow): Promise<Omit<ClubCheck, "checkedAt">> {
   const key = process.env.OSINT_API_KEY;
-  if (!key) throw new Error("OSINT_API_KEY non configurée.");
+  if (!key || !aiEnabled()) throw new Error("Recherche IA désactivée.");
   const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
   const r = c.result;
   const user = [

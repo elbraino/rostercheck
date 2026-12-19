@@ -5,7 +5,7 @@ export type JobName = "refresh" | "enrich";
 
 /** How often each job is expected to run (Railway cron services), and when it counts as late. */
 export const JOBS: Record<JobName, { label: string; every: string; lateAfterMin: number }> = {
-  enrich: { label: "Vérifications web, actu, portraits", every: "toutes les 10 min", lateAfterMin: 45 },
+  enrich: { label: "Portraits et actu", every: "toutes les 10 min", lateAfterMin: 45 },
   refresh: { label: "Mise à jour des statuts (API-Football)", every: "toutes les heures", lateAfterMin: 3 * 60 },
 };
 

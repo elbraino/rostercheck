@@ -1,6 +1,7 @@
 import { type NextRequest } from "next/server";
 import { afDailyBudget, afUsedToday } from "@/lib/apifootball";
 import { guardAdmin, ok } from "@/lib/server";
+import { aiEnabled } from "@/lib/ai";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,7 +20,8 @@ export async function GET(req: NextRequest) {
       out.apiFootball = { configured: true, errors: d?.errors, plan: s?.subscription?.plan ?? null, active: s?.subscription?.active ?? null, requestsToday: s?.requests?.current ?? null, limitDay: s?.requests?.limit_day ?? null, usedByAppToday: await afUsedToday().catch(() => null), dailyBudget: afDailyBudget() };
     } catch (e) { out.apiFootball = { configured: true, error: String(e) }; }
   } else out.apiFootball = { configured: false };
-  const ol = process.env.OSINT_API_KEY;
+  // AI (Unlid) only when switched on (AI_ENABLED=1): no calls to it otherwise.
+  const ol = aiEnabled() ? process.env.OSINT_API_KEY : undefined;
   if (ol) {
     const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
     try {
@@ -29,7 +31,7 @@ export async function GET(req: NextRequest) {
       const me = Object.fromEntries(Object.entries(d ?? {}).filter(([k]) => !/key|token|secret/i.test(k)));
       out.osint = { configured: true, status: r.status, balanceUsd: d?.balance_usd ?? null, monthSpendUsd: d?.month_spend_usd ?? null, model: process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored", me, models: Array.isArray(m?.data) ? m.data.map((x: { id: string }) => x.id) : m };
     } catch (e) { out.osint = { configured: true, error: String(e) }; }
-  } else out.osint = { configured: false };
+  } else out.osint = { configured: false, enabled: aiEnabled() };
   // ?probe=model1,model2 : which models this key may use (tiny request each).
   const probe = req.nextUrl.searchParams.get("probe");
   if (ol && probe) {

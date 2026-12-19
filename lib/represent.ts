@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import type { ContactRow } from "./contacts";
 import { q } from "./db";
 import type { Representation } from "./types";
-import { aiFail } from "./ai";
+import { aiEnabled, aiFail } from "./ai";
 
 /**
  * Who represents a player (agent / agency) and the agency's PUBLIC business contact, via the
@@ -25,7 +25,7 @@ const str = (v: unknown, max = 160) => (typeof v === "string" && v.trim() && v.t
 
 export async function findRepresentation(c: ContactRow): Promise<RepProposal> {
   const key = process.env.OSINT_API_KEY;
-  if (!key) throw new Error("OSINT_API_KEY non configurée.");
+  if (!key || !aiEnabled()) throw new Error("Recherche IA désactivée.");
   const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
   const r = c.result;
   const who = [

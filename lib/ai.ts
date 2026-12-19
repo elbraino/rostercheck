@@ -1,5 +1,13 @@
 import { q } from "./db";
 
+/**
+ * AI web checks (Unlid) are off unless AI_ENABLED=1 and OSINT_API_KEY are both set.
+ * Off: statuses come from API-Football (and Wikidata) only; no AI calls, no AI buttons in the back office.
+ */
+export function aiEnabled(): boolean {
+  return process.env.AI_ENABLED === "1" && Boolean(process.env.OSINT_API_KEY);
+}
+
 /** The AI provider refused a call because the account has no credit left. */
 export class AiNoCredit extends Error {}
 

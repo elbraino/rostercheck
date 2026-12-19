@@ -38,7 +38,7 @@ async function enrich(errs: StepErrors) {
   const photos = await backfillAfPhotos(Number(process.env.PHOTO_BATCH ?? 8) || 8).catch((e) => { errs.add("portraits", e); return null; });
   // Headlines for players and coaches (Google News, free), each once a day.
   const news = await refreshNews(Number(process.env.NEWS_BATCH ?? 6) || 6).catch((e) => { errs.add("actu", e); return null; });
-  if (!enrichConfigured()) return { skipped: "OSINT_API_KEY missing", photos, news };
+  if (!enrichConfigured()) return { photos, news, ai: "désactivée" };
   // Out of AI credit: no AI calls for a while (one alert, shown in the admin panel); portraits and news still run.
   if (await aiPaused()) return { skipped: "crédit IA épuisé", photos, news };
   const aiStart = new Date();

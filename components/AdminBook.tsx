@@ -11,7 +11,7 @@ type Contact = {
   org?: import("@/lib/clubs").Org | null;
   news?: import("@/lib/news").NewsItem[] | null; verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null; representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type _Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
-type Detail = { contacts: Contact[] };
+type Detail = { contacts: Contact[]; ai?: boolean };
 
 const BATCH = 15;
 
@@ -133,7 +133,7 @@ export default function AdminBook() {
         {c.importer && <span className="sub" title="Importé par">↧ {c.importer}</span>}
         <button className="link-btn" onClick={() => void patchContact(c.id, { private: !c.private })}>{c.private ? "Ouvrir à tous" : "Réserver à l'équipe"}</button>
         <button className="link-btn" onClick={() => void patchContact(c.id, { name: c.name })}>Rafraîchir</button>
-        <button className="link-btn" onClick={() => void enrich(c.id)}>Enrichir (IA)</button>
+        {d?.ai && <button className="link-btn" onClick={() => void enrich(c.id)}>Enrichir (IA)</button>}
         {(c.pinWikidata || c.pinAf) && <button className="link-btn" onClick={() => void patchContact(c.id, { pinWikidataId: null, pinApiFootballId: null })}>Désépingler</button>}
         <button className="link-btn danger" onClick={async () => { if (!confirm(`Supprimer ${c.name} ?`)) return; await api(`/api/admin/contacts/${c.id}`, { method: "DELETE" }); void load(); }}>Suppr.</button>
       </div>
@@ -206,7 +206,7 @@ export default function AdminBook() {
             <h2 style={{ margin: 0 }}>Contacts</h2>
             <span className="spacer" />
             <button className="btn ghost" disabled={Boolean(busy) || !pendingIds.length} onClick={() => void classify(pendingIds, false, "Classement des nouveaux contacts")}>Classer les nouveaux ({pendingIds.length})</button>
-            <button className="btn ghost" disabled={Boolean(busy)} onClick={async () => {
+            {d?.ai && <button className="btn ghost" disabled={Boolean(busy)} onClick={async () => {
               if (!confirm("Revérifier sur le web le club actuel de tous les joueurs ? (~1 cent par joueur, quelques minutes)")) return;
               setErr(null); let changed = 0, n = 0;
               try {
@@ -218,7 +218,7 @@ export default function AdminBook() {
                 }
               } catch (e) { setErr(e instanceof Error ? e.message : "Erreur"); }
               setBusy(null); setInfo(`${n} joueur(s) vérifié(s), ${changed} club(s) corrigé(s).`); await load();
-            }}>Revérifier les clubs</button>
+            }}>Revérifier les clubs</button>}
           </div>
           {busy && <><div className="sub">{busy}…</div><div className="progress"><div style={{ width: `${Math.min(progress, 100)}%` }} /></div></>}
           {info && !busy && <div className="ok">{info}</div>}

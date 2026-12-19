@@ -1,5 +1,5 @@
 import type { ContactRow } from "./contacts";
-import { aiFail } from "./ai";
+import { aiEnabled, aiFail } from "./ai";
 
 /**
  * Identity enrichment through an OpenAI-compatible LLM gateway with web search (e.g. unlid.ai).
@@ -18,7 +18,7 @@ export type EnrichProposal = {
 };
 
 export function enrichConfigured(): boolean {
-  return Boolean(process.env.OSINT_API_KEY);
+  return aiEnabled();
 }
 
 const SYSTEM = `You identify people in professional football (players, coaches, sporting directors, scouts, agents) from a contact-book entry.
@@ -39,7 +39,7 @@ const str = (v: unknown, max = 200) => (typeof v === "string" && v.trim() ? v.tr
 
 export async function enrichContact(c: ContactRow): Promise<EnrichProposal> {
   const key = process.env.OSINT_API_KEY;
-  if (!key) throw new Error("OSINT_API_KEY non configurée sur Railway.");
+  if (!key || !aiEnabled()) throw new Error("Recherche IA désactivée.");
   const base = (process.env.OSINT_API_URL ?? "https://api.unlid.ai/v1").replace(/\/$/, "");
   const model = process.env.OSINT_MODEL ?? "glm-5.3-flash-uncensored";
   const user = [

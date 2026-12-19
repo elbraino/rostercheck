@@ -278,7 +278,13 @@ function ago(iso: string | null): string {
 function Health() {
   const [h, setH] = useState<HealthData | null>(null);
   const [open, setOpen] = useState(false);
-  useEffect(() => { void api<HealthData>("/api/admin/health").then(setH).catch(() => setH(null)); }, []);
+  const [clearing, setClearing] = useState(false);
+  const load = () => api<HealthData>("/api/admin/health").then(setH).catch(() => setH(null));
+  useEffect(() => { void load(); }, []);
+  const clear = async () => {
+    setClearing(true);
+    try { await api("/api/admin/health", { method: "DELETE" }); await load(); } finally { setClearing(false); }
+  };
   if (!h) return null;
   const af = h.sources.apiFootball;
   const afHigh = af && af.usedToday !== null && af.usedToday >= af.dailyBudget * 0.9;
@@ -286,16 +292,16 @@ function Health() {
   const problems = [
     ...h.jobs.filter((j) => j.late).map((j) => `${j.label} : dernier succès ${ago(j.lastOk)} (attendu ${j.every})`),
     ...h.jobs.filter((j) => !j.late && j.failed24h > 0).map((j) => `${j.label} : ${j.failed24h} exécution(s) en erreur sur 24 h`),
-    ...(h.sources.aiCredit ? [`Crédit IA épuisé (depuis ${ago(h.sources.aiCredit.since).replace("il y a ", "")}) : vérifications web en pause. Rechargez le compte Unlid (unlid.ai/account/billing), elles reprennent seules.`] : []),
+    ...(h.sources.aiCredit ? [`Crédit IA épuisé : vérifications web en pause (rechargez le compte Unlid).`] : []),
     ...(afHigh ? [`API-Football : ${af!.usedToday}/${af!.dailyBudget} appels utilisés aujourd'hui`] : []),
     ...(staleHigh ? [`${h.statuses.stale} statuts visibles par les utilisateurs datent de plus de 3 jours`] : []),
-    ...(!h.mail ? ["Alertes e-mail désactivées (RESEND_API_KEY / NOTIFY_EMAIL manquants)"] : []),
   ];
   return (
     <section className="card" style={problems.length ? { borderLeft: "4px solid var(--red)" } : undefined}>
       <div className="row">
         <h2 style={{ margin: 0 }}>{problems.length ? `⚠ ${problems.length} point(s) à surveiller` : "✓ Tâches automatiques OK"}</h2>
         <span className="spacer" />
+        {h.jobs.some((j) => j.failed24h > 0 || j.lastError) && <button className="link-btn" disabled={clearing} onClick={() => void clear()} title="Oublier les erreurs passées (problème réglé)">{clearing ? "…" : "Effacer les erreurs"}</button>}
         <button className="link-btn" onClick={() => setOpen(!open)}>{open ? "Masquer" : "Détails"}</button>
       </div>
       {problems.length > 0 && <ul style={{ margin: "8px 0 0", paddingLeft: 18 }}>{problems.map((p) => <li key={p} className="err" style={{ marginTop: 2 }}>{p}</li>)}</ul>}
@@ -317,8 +323,8 @@ function Health() {
           </table>
           <p className="sub" style={{ marginTop: 8 }}>
             API-Football : {af ? `${af.usedToday ?? "?"}/${af.dailyBudget} appels aujourd'hui${af.hour ? ` (cette heure ${af.hour.usedHour}/${af.hour.target})` : ""}${af.plan.perDay ? ` · forfait ${af.plan.perDay}/jour` : ""}` : "non configuré"} ·
-            Joueurs : {h.statuses.players} dont {h.statuses.playersAf} avec statut API-Football, {h.statuses.playersUnchecked} jamais vérifiés · IA : {!h.sources.ai ? "non configurée" : h.sources.aiCredit ? "crédit épuisé" : "configurée"} ·
-            Statuts visibles : {h.statuses.visible} dont {h.statuses.stale} de plus de 3 jours, {h.statuses.errors} en erreur · Alertes e-mail : {h.mail ? "actives" : "désactivées"}
+            Joueurs : {h.statuses.players} dont {h.statuses.playersAf} avec statut API-Football, {h.statuses.playersUnchecked} jamais vérifiés · IA : {!h.sources.ai ? "désactivée" : h.sources.aiCredit ? "crédit épuisé" : "active"} ·
+            Statuts visibles : {h.statuses.visible} dont {h.statuses.stale} de plus de 3 jours, {h.statuses.errors} en erreur · Alertes e-mail : {h.mail ? "actives" : "désactivées (RESEND_API_KEY manquant)"}
           </p>
         </div>
       )}

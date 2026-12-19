@@ -1,6 +1,6 @@
 import { q } from "./db";
 import { extractJson } from "./enrich";
-import { aiFail } from "./ai";
+import { aiEnabled, aiFail } from "./ai";
 
 /** Club / function read by the AI from the phone-book label only (no web search). */
 export type OrgAi = { club: string | null; country: string | null; fn: string | null; agency: string | null; at: string };
@@ -16,7 +16,7 @@ Never guess from your own knowledge of the person. Return JSON: {"items":[{"id":
 /** One batch: contacts with a label and no club known yet. */
 export async function extractOrgs(limit = 30): Promise<{ checked: number; withClub: number }> {
   const key = process.env.OSINT_API_KEY;
-  if (!key) return { checked: 0, withClub: 0 };
+  if (!key || !aiEnabled()) return { checked: 0, withClub: 0 };
   const rows = await q<{ id: string; name: string; label: string; club: string | null }>(
     `SELECT id, name, label, club FROM rc_contacts
      WHERE org_ai IS NULL AND label IS NOT NULL AND length(label) > length(name) + 2

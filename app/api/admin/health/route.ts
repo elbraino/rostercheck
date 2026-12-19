@@ -1,6 +1,6 @@
 import { type NextRequest } from "next/server";
 import { afDailyBudget, afHourlyAllowance, afLiveLimits, afUsedToday } from "@/lib/apifootball";
-import { aiCreditProblem } from "@/lib/ai";
+import { aiCreditProblem, aiEnabled } from "@/lib/ai";
 import { q } from "@/lib/db";
 import { jobStatuses } from "@/lib/jobs";
 import { mailConfigured } from "@/lib/mail";
@@ -26,16 +26,25 @@ export async function GET(req: NextRequest) {
        FROM rc_contacts c WHERE c.result->>'category' IN ('tm_profile','player_no_tm')
          AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id) OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team))`),
     process.env.API_FOOTBALL_KEY ? afHourlyAllowance().catch(() => null) : Promise.resolve(null),
-    aiCreditProblem().catch(() => null),
+    aiEnabled() ? aiCreditProblem().catch(() => null) : Promise.resolve(null),
   ]);
   return ok({
     jobs,
     sources: {
       apiFootball: process.env.API_FOOTBALL_KEY ? { usedToday: afUsed, dailyBudget: afDailyBudget(), hour, plan: afLiveLimits() } : null,
-      ai: Boolean(process.env.OSINT_API_KEY),
+      ai: aiEnabled(),
       aiCredit,
     },
     statuses: stale,
     mail: mailConfigured(),
   });
+}
+
+/** "Effacer les erreurs": forgets failed / interrupted runs and sent-alert markers (problems that are fixed or no longer apply). */
+export async function DELETE(req: NextRequest) {
+  const denied = guardAdmin(req);
+  if (denied) return denied;
+  const runs = await q("DELETE FROM rc_job_runs WHERE ok = false OR (finished_at IS NULL AND started_at < now() - interval '5 minutes') RETURNING id");
+  await q("DELETE FROM rc_cache WHERE key LIKE 'alert:%' OR key = 'ai:nocredit'");
+  return ok({ cleared: runs.length });
 }

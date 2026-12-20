@@ -14,4 +14,11 @@ describe("deriveStatus", () => {
     expect(st.currentClub).toBe("Wydad AC");
     expect(st.freeAgentSince).toBeNull();
   });
+  it("prefers the new club when release and signing share a date", () => {
+    const teams = [{ season: 2024, team: { name: "Rodez" } }, { season: 2025, team: { name: "Chad" } }];
+    const st = deriveStatus(teams, [T("2023-07-01", "Dijon", "Rodez", "Free"), T("2025-06-29", "Rodez", "Ngouyamsa Nounchil Ahmad Toure", "Free agent"), T("2025-06-29", "Rodez", "Creteil", "-")],
+      { nationality: "Cameroon", injured: null, birth: { date: "2000-12-21", country: null }, name: "A. Ngouyamsa", firstname: "Ngouyamsa Nounchil Ahmad", lastname: "Toure" });
+    expect(st.currentClub).toBe("Creteil");
+    expect(st.freeAgentSince).toBeNull();
+  });
 });

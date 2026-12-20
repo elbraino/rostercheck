@@ -168,7 +168,13 @@ export function deriveStatus(
   const national = new Set([profile.nationality, profile.birth?.country].filter(Boolean).map((s) => s!.toLowerCase()));
   const clubSeasons = teams.filter((t) => t.team?.name && !national.has(t.team.name.toLowerCase()) && !isNationalTeam(t.team.name) && !YOUTH_OR_NATIONAL.test(t.team.name));
   const lastSeason = clubSeasons.reduce<number | null>((m, t) => (m === null || t.season > m ? t.season : m), null);
-  const latestTransfer = [...transfers].filter((t) => t.date).sort((a, b) => b.date.localeCompare(a.date))[0];
+  // API-Football records a release as a "Free agent" move whose destination is the player himself.
+  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const own = new Set([profile.name, profile.firstname, profile.lastname].filter(Boolean).flatMap((x) => fold(x!).split(/[^a-z]+/)).filter((t) => t.length >= 3));
+  const isRelease = (t: (typeof transfers)[number]) =>
+    /free agent|released|libre/i.test(t.type ?? "") && (!t.teams.in?.name || fold(t.teams.in.name).split(/[^a-z]+/).some((w) => own.has(w)));
+  // Newest first; on the same day a move to a club beats the release (released by A and signed by B the same day).
+  const latestTransfer = [...transfers].filter((t) => t.date).sort((a, b) => b.date.localeCompare(a.date) || Number(isRelease(a)) - Number(isRelease(b)))[0];
 
   let currentClub: string | null = null;
   if (lastSeason !== null) {
@@ -179,11 +185,7 @@ export function deriveStatus(
     const transferSeason = currentSeason(new Date(latestTransfer.date + "T00:00:00Z"));
     if (lastSeason === null || transferSeason >= lastSeason) currentClub = latestTransfer.teams.in.name;
   }
-  // API-Football records a release as a "Free agent" move whose destination is the player himself.
-  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-  const own = new Set([profile.name, profile.firstname, profile.lastname].filter(Boolean).flatMap((x) => fold(x!).split(/[^a-z]+/)).filter((t) => t.length >= 3));
-  const inName = latestTransfer?.teams.in?.name ? fold(latestTransfer.teams.in.name).split(/[^a-z]+/) : [];
-  let released = Boolean(latestTransfer && /free agent|released|libre/i.test(latestTransfer.type ?? "") && (!latestTransfer.teams.in?.name || inName.some((t) => own.has(t))));
+  let released = Boolean(latestTransfer && isRelease(latestTransfer));
   if (released) {
     // Released, then signed elsewhere without a recorded transfer: a later season at a club means he is not free.
     const relSeason = currentSeason(new Date(latestTransfer!.date + "T00:00:00Z"));

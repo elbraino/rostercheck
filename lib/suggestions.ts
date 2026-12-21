@@ -1,5 +1,6 @@
 import { classifyAndStore, type ContactRow } from "./contacts";
 import { q } from "./db";
+import { parseOverride } from "./override";
 import { applyVerification } from "./verify";
 
 /** approve: apply a name/club proposal and re-classify; reject: close it. Returns false if already settled. */
@@ -21,7 +22,10 @@ export async function resolveSuggestion(sid: string, action: "approve" | "reject
     await q("UPDATE rc_suggestions SET status = 'rejected', resolved_at = now() WHERE contact_id = $1 AND kind = 'agent' AND status = 'open' AND id <> $2", [s.contact_id, sid]);
   } else if (action === "approve" && s.kind !== "note") {
     const value = (override?.trim() ? override : s.value).trim().slice(0, s.kind === "name" ? 120 : 80);
-    const [row] = await q<ContactRow>(`UPDATE rc_contacts SET ${s.kind === "name" ? "name" : "club"} = $2 WHERE id = $1 RETURNING *`, [s.contact_id, value]);
+    // An approved club report also becomes the displayed club (team correction) until API-Football records a newer transfer.
+    const [row] = s.kind === "name"
+      ? await q<ContactRow>("UPDATE rc_contacts SET name = $2 WHERE id = $1 RETURNING *", [s.contact_id, value])
+      : await q<ContactRow>("UPDATE rc_contacts SET club = $2, club_override = $3 WHERE id = $1 RETURNING *", [s.contact_id, value, JSON.stringify(parseOverride(value, "retour utilisateur"))]);
     if (row) await classifyAndStore([row], true).catch(() => undefined);
     await q("UPDATE rc_suggestions SET status = 'rejected', resolved_at = now() WHERE contact_id = $1 AND kind = $2 AND status = 'open' AND id <> $3", [s.contact_id, s.kind, sid]);
   }

@@ -26,6 +26,8 @@ export type AfStatus = {
   /** Latest injury report (last 30 days). */
   injury?: { reason: string | null; date: string } | null;
   lastSeason: number | null;
+  /** The club comes from API-Football's current squad lists (most reliable signal). */
+  inSquad?: boolean;
   lastTransfer: { date: string; from: string | null; to: string | null; type: string | null } | null;
   injured: boolean | null;
 };
@@ -164,6 +166,8 @@ export function deriveStatus(
   teams: Array<{ season: number; team: { name: string } }>,
   transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }>,
   profile: Pick<AfProfile, "nationality" | "injured" | "birth"> & Partial<Pick<AfProfile, "name" | "firstname" | "lastname">>,
+  /** Teams whose current squad lists the player (players/squads), national and youth sides included. */
+  squads: string[] = [],
 ): AfStatus {
   const national = new Set([profile.nationality, profile.birth?.country].filter(Boolean).map((s) => s!.toLowerCase()));
   const clubSeasons = teams.filter((t) => t.team?.name && !national.has(t.team.name.toLowerCase()) && !isNationalTeam(t.team.name) && !YOUTH_OR_NATIONAL.test(t.team.name));
@@ -193,8 +197,16 @@ export function deriveStatus(
     if (later) { released = false; currentClub = later.team.name; }
     else currentClub = null;
   }
+  // Current squad lists beat history: a player listed in a club squad today is at that club, whatever the transfers say.
+  const squadClubs = squads.filter((n) => n && !national.has(n.toLowerCase()) && !isNationalTeam(n) && !YOUTH_OR_NATIONAL.test(n));
+  const inSquad = squadClubs.length > 0;
+  if (inSquad) {
+    released = false;
+    currentClub = squadClubs.find((n) => n === latestTransfer?.teams.in?.name) ?? squadClubs.find((n) => n === currentClub) ?? squadClubs[0];
+  }
   return {
     currentClub,
+    inSquad,
     freeAgentSince: released ? latestTransfer!.date : null,
     lastSeason,
     lastTransfer: latestTransfer
@@ -218,9 +230,10 @@ async function latestInjury(id: number): Promise<AfStatus["injury"]> {
 
 export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
   const injuryP = latestInjury(profile.id).catch(() => null);
-  const [teamsResp, transfersResp] = await Promise.all([
+  const [teamsResp, transfersResp, squadsResp] = await Promise.all([
     call<unknown[]>("players/teams", { player: profile.id }),
     call<Array<{ transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }> }>>("transfers", { player: profile.id }),
+    process.env.AF_SQUADS === "0" ? Promise.resolve([]) : call<Array<{ team?: { name?: string } }>>("players/squads", { player: profile.id }).catch(() => []),
   ]);
   // players/teams returns [{ team, seasons: [..] }] in v3; tolerate the {season, team} variant too.
   const teams: Array<{ season: number; team: { name: string } }> = [];
@@ -234,7 +247,7 @@ export async function fetchStatus(profile: AfProfile): Promise<AfStatus> {
     else if (team && typeof row.season === "number") teams.push({ season: row.season, team });
   }
   const transfers = transfersResp.flatMap((r) => r.transfers ?? []);
-  const st = deriveStatus(teams, transfers, profile);
+  const st = deriveStatus(teams, transfers, profile, squadsResp.map((s) => s.team?.name ?? "").filter(Boolean));
   const injury = st.freeAgentSince ? null : await injuryP;
   return { ...st, injury, injured: injury ? true : st.injured };
 }

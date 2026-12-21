@@ -21,4 +21,21 @@ describe("deriveStatus", () => {
     expect(st.currentClub).toBe("Creteil");
     expect(st.freeAgentSince).toBeNull();
   });
+  it("trusts the current squad over a June 'release' record", () => {
+    const st = deriveStatus([{ season: 2025, team: { name: "AS Roma" } }], [T("2026-06-29", "AS Roma", "Dybala Paulo", "Free agent")],
+      { nationality: "Argentina", injured: null, birth: { date: null, country: null }, name: "P. Dybala", firstname: "Paulo Bruno", lastname: "Dybala" }, ["Argentina", "AS Roma"]);
+    expect(st.currentClub).toBe("AS Roma");
+    expect(st.freeAgentSince).toBeNull();
+    expect(st.inSquad).toBe(true);
+  });
+  it("uses the squad club when transfers are missing, ignoring national and youth sides", () => {
+    const st = deriveStatus([{ season: 2025, team: { name: "Fenerbahçe" } }], [T("2023-08-01", "Fiorentina", "Fenerbahçe", "Loan")],
+      { nationality: "Morocco", injured: null, birth: { date: null, country: null }, name: "S. Amrabat" }, ["Morocco", "Morocco U23", "Ajax"]);
+    expect(st.currentClub).toBe("Ajax");
+  });
+  it("falls back to history when no squad lists the player", () => {
+    const st = deriveStatus([{ season: 2025, team: { name: "AS Roma" } }], [T("2026-06-29", "AS Roma", "Dybala Paulo", "Free agent")],
+      { nationality: "Argentina", injured: null, birth: { date: null, country: null }, name: "P. Dybala", firstname: "Paulo Bruno", lastname: "Dybala" }, []);
+    expect(st.freeAgentSince).toBe("2026-06-29");
+  });
 });

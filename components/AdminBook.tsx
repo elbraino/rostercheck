@@ -9,7 +9,7 @@ import { ContactBrowser, type TableRow } from "./ResultsTable";
 
 type Contact = {
   org?: import("@/lib/clubs").Org | null;
-  news?: import("@/lib/news").NewsItem[] | null; verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null; representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
+  news?: import("@/lib/news").NewsItem[] | null; verified?: { ok: boolean; qid: string | null; by: string | null; at: string } | null; representation?: import("@/lib/types").Representation | null; importer?: string | null; unlocks?: number; enrichment?: import("@/lib/types").Enrichment | null; clubOverride?: import("@/lib/override").ClubOverride | null; private?: boolean; id: string; name: string; label: string | null; role: ContactRole | null; phones: string[]; emails: string[]; birthYear: number | null; club: string | null; pinWikidata: string | null; pinAf: number | null; result: ContactResult | null; classifiedAt: string | null; lastError: string | null; unlocked: boolean };
 type _Code = { id: string; code_hint: string; kind: "quota" | "full"; quota: number | null; days: number | null; label: string | null; revoked: boolean; redeemed_at: string | null; created_at: string };
 type Detail = { contacts: Contact[]; ai?: boolean };
 
@@ -134,6 +134,13 @@ export default function AdminBook() {
         <button className="link-btn" onClick={() => void patchContact(c.id, { private: !c.private })}>{c.private ? "Ouvrir à tous" : "Réserver à l'équipe"}</button>
         <button className="link-btn" onClick={() => void patchContact(c.id, { name: c.name })}>Rafraîchir</button>
         {d?.ai && <button className="link-btn" onClick={() => void enrich(c.id)}>Enrichir (IA)</button>}
+        {c.result && ["player", "ex_player", "unknown"].includes(c.result.profile ?? "") && (
+          <button className="link-btn" onClick={() => {
+            const v = prompt(`Club actuel de ${c.name} (laisser vide ou « libre » si sans club).\nLa correction reste affichée jusqu'à ce qu'API-Football enregistre un transfert plus récent.`, c.clubOverride?.club ?? c.result?.currentClub ?? "");
+            if (v !== null) void patchContact(c.id, { clubOverride: v });
+          }}>Corriger le club</button>
+        )}
+        {c.clubOverride && <button className="link-btn" title={`Corrigé le ${new Date(c.clubOverride.at).toLocaleDateString("fr-FR")}`} onClick={() => void patchContact(c.id, { clubOverride: null })}>Annuler la correction</button>}
         {(c.pinWikidata || c.pinAf) && <button className="link-btn" onClick={() => void patchContact(c.id, { pinWikidataId: null, pinApiFootballId: null })}>Désépingler</button>}
         <button className="link-btn danger" onClick={async () => { if (!confirm(`Supprimer ${c.name} ?`)) return; await api(`/api/admin/contacts/${c.id}`, { method: "DELETE" }); void load(); }}>Suppr.</button>
       </div>

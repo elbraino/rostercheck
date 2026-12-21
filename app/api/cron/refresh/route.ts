@@ -10,8 +10,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-/** API-Football calls per refreshed player: club history, transfers, injuries (+1 search when not matched yet). */
-const CALLS_PER_PLAYER = 3.5;
+/** API-Football calls per refreshed player: club history, transfers, current squads, injuries (+1 search when not matched yet). */
+const CALLS_PER_PLAYER = 4.5;
 /** Contacts per chunk, and when to stop starting new chunks (the cron's curl gives up after 90 s). */
 const CHUNK = 8;
 const TIME_BUDGET_MS = 55_000;

@@ -60,6 +60,7 @@ DELETE FROM rc_unlocks u USING rc_contacts c WHERE u.contact_id = c.id AND (COAL
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS representation jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS rep_checked_at timestamptz;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_check jsonb;
+ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS club_override jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS excluded_qids text[] NOT NULL DEFAULT '{}';
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS verified jsonb;
 ALTER TABLE rc_contacts ADD COLUMN IF NOT EXISTS cleanup_ok boolean NOT NULL DEFAULT false;

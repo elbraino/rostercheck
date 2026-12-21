@@ -1,6 +1,7 @@
 import { dbCache } from "./cache";
 import { classifyMany, defaultDeps, noCache } from "./classify";
 import { applyClubCheck } from "./clubcheck";
+import { applyOverride } from "./override";
 import { q } from "./db";
 
 /** Human confirmation of the match: who said it is (or is not) the right person, and when. */
@@ -22,6 +23,7 @@ export type ContactRow = {
   enrichment: import("./types").Enrichment | null;
   representation: import("./types").Representation | null;
   club_check: import("./clubcheck").ClubCheck | null;
+  club_override?: import("./override").ClubOverride | null;
   news: import("./news").NewsItem[] | null;
   org_ai: import("./orgextract").OrgAi | null;
   excluded_qids: string[] | null;
@@ -45,9 +47,11 @@ export async function classifyAndStore(rows: ContactRow[], force: boolean): Prom
   const deps = defaultDeps(dbCache);
   const { results, failed } = await classifyMany(rows.map(toInput), force ? noCache(deps) : deps);
   const checks = new Map(rows.map((r) => [r.id, r.club_check]));
+  const overrides = new Map(rows.map((r) => [r.id, r.club_override ?? null]));
   for (const r of results) {
     const { ref, ...rest } = r;
-    const merged = applyClubCheck({ ...rest, ref } as import("./types").ContactResult, checks.get(ref ?? "") ?? null);
+    // Team correction last: it wins until API-Football records a newer transfer.
+    const merged = applyOverride(applyClubCheck({ ...rest, ref } as import("./types").ContactResult, checks.get(ref ?? "") ?? null), overrides.get(ref ?? "") ?? null);
     await q("UPDATE rc_contacts SET result = $2, classified_at = now(), last_error = NULL WHERE id = $1", [ref, JSON.stringify(merged)]);
   }
   if (failed.length) await q("UPDATE rc_contacts SET last_error = 'Source indisponible, réessayer' WHERE id = ANY($1::uuid[])", [failed]);

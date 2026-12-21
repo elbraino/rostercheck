@@ -19,6 +19,7 @@ const TIME_BUDGET_MS = 55_000;
 /**
  * Status refresh of the contacts users can see, run every hour by the refresh-cron service (several calls per run).
  * Spends an even share of the API-Football budget each hour (see afHourlyAllowance), on:
+ *   0. contacts renamed since their status was made (any category): identified again under the new name,
  *   1. statuses still carrying an old AI (web) club, whatever their age: redone from API-Football,
  *   2. players never checked against API-Football (they still show a Wikidata-only status),
  *   3. then the oldest statuses, none refreshed more than once every REFRESH_MIN_HOURS (default 12).
@@ -35,11 +36,12 @@ export async function GET(req: NextRequest) {
     const minHours = Math.max(1, Number(process.env.REFRESH_MIN_HOURS ?? 12) || 12);
     const rows = await q<ContactRow>(
       `SELECT c.* FROM rc_contacts c
-       WHERE c.result->>'category' IN ('tm_profile','player_no_tm')
-         AND (c.classified_at < now() - make_interval(hours => $2) OR ((c.result->'sources') ? 'web' AND c.classified_at < now() - interval '1 hour'))
-         AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id)
-              OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team))
-       ORDER BY ((c.result->'sources') ? 'web') DESC, (c.result->>'profile' = 'player' AND c.result->>'afCheckedAt' IS NULL) DESC, c.classified_at ASC
+       WHERE (c.result->>'name' IS DISTINCT FROM c.name AND c.result IS NOT NULL AND c.classified_at < now() - interval '10 minutes')
+          OR (c.result->>'category' IN ('tm_profile','player_no_tm')
+              AND (c.classified_at < now() - make_interval(hours => $2) OR ((c.result->'sources') ? 'web' AND c.classified_at < now() - interval '1 hour'))
+              AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id)
+                   OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team)))
+       ORDER BY (c.result->>'name' IS DISTINCT FROM c.name) DESC, ((c.result->'sources') ? 'web') DESC, (c.result->>'profile' = 'player' AND c.result->>'afCheckedAt' IS NULL) DESC, c.classified_at ASC
        LIMIT $1`,
       [limit, minHours],
     );

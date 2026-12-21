@@ -6,8 +6,8 @@ import { aiEnabled, aiFail } from "./ai";
 
 /**
  * Current-club check for players by web search (Transfermarkt, club / league sites, recent press).
- * Stored on the contact and re-applied after every re-classification, so a stale Wikidata spell
- * cannot overwrite it. API-Football, when it matched the player, keeps priority.
+ * Stored on the contact and re-applied after every re-classification, only while AI is on (AI_ENABLED=1)
+ * and only for players API-Football did not match: API-Football always keeps priority.
  */
 export type ClubCheck = {
   status: "club" | "free" | "retired";
@@ -28,9 +28,10 @@ const fmtMonth = (s: string | null) => {
 /** Only answers backed by the player's Transfermarkt page are trusted. */
 export const tmBacked = (cc: Pick<ClubCheck, "sources" | "confidence">) => cc.confidence !== "low" && cc.sources.some((u) => /^https?:\/\/(www\.)?transfermarkt\.[a-z.]+\/.+\/(profil|transfers|leistungsdaten)\/spieler\/\d+/i.test(u));
 
-export function applyClubCheck(r: ContactResult, cc: ClubCheck | null): ContactResult {
-  // Transfermarkt is the source of truth: a Transfermarkt-backed check always wins over API-Football and Wikidata
-  // (it is refreshed every 14 days for active players).
+export function applyClubCheck(r: ContactResult, cc: ClubCheck | null, ai = aiEnabled()): ContactResult {
+  // AI answers proved stale (clubs from before the player's last transfer): ignored while AI is off,
+  // and never above API-Football when it matched the player.
+  if (!ai || r.sources?.includes("api-football")) return r;
   if (!cc || !tmBacked(cc) || !["player", "ex_player", "unknown"].includes(r.profile ?? "")) return r;
   const day = new Date(cc.checkedAt).toLocaleDateString("fr-FR");
   if (cc.status === "retired") return { ...r, profile: "ex_player", currentClub: null, since: null, statusText: `Retraité (vérifié le ${day})`, sources: [...(r.sources ?? []), "web"] };

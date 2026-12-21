@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const orgs = assignClubs(rows.map((c) => ({ id: c.id, name: c.name, label: c.label, club: c.club, orgAi: c.org_ai, result: c.result })));
   return ok({
     ai: aiEnabled(),
-    contacts: rows.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, phones: c.phones, emails: c.emails, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, private: c.private, enrichment: c.enrichment, representation: c.representation, clubCheck: c.club_check, news: freshNews(c.news), org: orgs.get(c.id) ?? null, verified: c.verified, excludedQids: c.excluded_qids, importer: c.importer, unlocks: c.unlocks, createdAt: c.created_at })),
+    contacts: rows.map((c) => ({ id: c.id, name: c.name, label: c.label, role: c.role, phones: c.phones, emails: c.emails, birthYear: c.birth_year, club: c.club, nationality: c.nationality, pinWikidata: c.pin_wikidata, pinAf: c.pin_af, result: c.result, classifiedAt: c.classified_at, lastError: c.last_error, private: c.private, enrichment: aiEnabled() ? c.enrichment : null, representation: c.representation, clubCheck: c.club_check, news: freshNews(c.news), org: orgs.get(c.id) ?? null, verified: c.verified, excludedQids: c.excluded_qids, importer: c.importer, unlocks: c.unlocks, createdAt: c.created_at })),
   });
 }
 

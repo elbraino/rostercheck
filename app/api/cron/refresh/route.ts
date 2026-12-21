@@ -13,7 +13,7 @@ export const maxDuration = 60;
 /** API-Football calls per refreshed player: club history, transfers, current squads, injuries (+1 search when not matched yet). */
 const CALLS_PER_PLAYER = 4.5;
 /** Contacts per chunk, and when to stop starting new chunks (the cron's curl gives up after 90 s). */
-const CHUNK = 8;
+const CHUNK = 4;
 const TIME_BUDGET_MS = 55_000;
 
 /**
@@ -30,6 +30,9 @@ export async function GET(req: NextRequest) {
   if (secret.length < 16 || given.length !== secret.length || !crypto.timingSafeEqual(Buffer.from(given), Buffer.from(secret))) return jsonError("Unauthorized", 401);
   const budget = apiFootballEnabled() ? await afHourlyAllowance() : null;
   if (budget && budget.allowance < 3) return ok({ skipped: "hourly API-Football share used", ...budget });
+  // One run at a time: the cron calls every ~90 s, a slow run (Wikidata lookups) would otherwise overlap the next.
+  const [busy] = await q<{ x: number }>("SELECT 1 AS x FROM rc_job_runs WHERE job = 'refresh' AND finished_at IS NULL AND started_at > now() - interval '6 minutes'");
+  if (busy) return ok({ skipped: "previous run still working" });
   return ok(await runJob("refresh", async () => {
     const cap = Math.min(Math.max(Number(process.env.CRON_BATCH ?? 40) || 40, 1), 200);
     const limit = budget ? Math.max(1, Math.min(cap, Math.floor(budget.allowance / CALLS_PER_PLAYER))) : cap;
@@ -41,7 +44,7 @@ export async function GET(req: NextRequest) {
               AND (c.classified_at < now() - make_interval(hours => $2) OR ((c.result->'sources') ? 'web' AND c.classified_at < now() - interval '1 hour'))
               AND (EXISTS (SELECT 1 FROM rc_unlocks u WHERE u.contact_id = c.id)
                    OR EXISTS (SELECT 1 FROM rc_agents a WHERE a.full_until > now() OR a.team)))
-       ORDER BY (c.result->>'name' IS DISTINCT FROM c.name) DESC, ((c.result->'sources') ? 'web') DESC, (c.result->>'profile' = 'player' AND c.result->>'afCheckedAt' IS NULL) DESC, c.classified_at ASC
+       ORDER BY (c.result->>'name' IS DISTINCT FROM c.name AND c.last_error IS NULL) DESC, ((c.result->'sources') ? 'web') DESC, (c.result->>'profile' = 'player' AND c.result->>'afCheckedAt' IS NULL) DESC, c.classified_at ASC
        LIMIT $1`,
       [limit, minHours],
     );

@@ -29,3 +29,35 @@ describe("countryFromPhones", () => {
     expect(countryFromPhones(["0612345678"])).toBeNull();
   });
 });
+
+import { contactCountry } from "@/lib/countries";
+import { nationalTeamOf } from "@/lib/apifootball";
+
+describe("national team", () => {
+  it("takes the latest senior side (switched nations)", () => {
+    const nt = nationalTeamOf([{ season: 2025, team: { name: "Chad" } }, { season: 2020, team: { name: "Cameroon" } }, { season: 2024, team: { name: "Rodez" } }]);
+    expect(nt).toMatchObject({ country: "Chad", senior: true });
+  });
+  it("falls back to a youth side", () => {
+    expect(nationalTeamOf([{ season: 2024, team: { name: "Belgium U21" } }, { season: 2024, team: { name: "Antwerp" } }])).toMatchObject({ country: "Belgium", senior: false });
+  });
+  it("is null for club-only careers", () => {
+    expect(nationalTeamOf([{ season: 2024, team: { name: "Rodez" } }])).toBeNull();
+  });
+  it("is shown before nationality", () => {
+    const c = contactCountry({ nationalTeam: { country: "Morocco", senior: true }, nationality: "France" });
+    expect(c?.name).toBe("Maroc");
+    expect(c?.why).toBe("Sélection nationale");
+    expect(contactCountry({ nationality: "France" })?.why).toBe("Nationalité");
+  });
+});
+
+import { wikidataNationalTeam } from "@/lib/classify";
+
+describe("wikidataNationalTeam", () => {
+  it("prefers the senior side, using the team's country", () => {
+    const sp = (team: string, country: string | null, start: string | null, end: string | null) => ({ kind: "player" as const, team, start, end, national: true, country });
+    const p = { spells: [sp("France national under-21 football team", "France", "2016-01-01", "2018-01-01"), sp("Morocco national football team", "Morocco", "2019-01-01", null), { kind: "player" as const, team: "Ajax", start: "2018-01-01", end: null, national: false }] } as unknown as Parameters<typeof wikidataNationalTeam>[0];
+    expect(wikidataNationalTeam(p)).toMatchObject({ country: "Morocco", senior: true, source: "wikidata" });
+  });
+});

@@ -42,6 +42,17 @@ export function ageOf(birth: string | null, now: Date): number | null {
 
 const GENERIC = new Set(["the", "and", "club", "football", "futbol", "fussball", "national", "team", "under", "olympic", "men", "women", "agency", "sports", "academy", "deportivo", "union", "racing", "futebol", "clube", "esporte"]);
 
+/** National side from Wikidata player spells: latest senior side, else latest youth side. */
+export function wikidataNationalTeam(p: WikidataPerson): import("./types").NationalTeam | null {
+  const nat = p.spells.filter((s) => s.kind === "player" && s.national);
+  const country = (s: Spell) => s.country ?? s.team.replace(/\s+(men's\s+)?(national|olympic).*$/i, "").replace(/\s+(U-?\d\d|under-\d\d).*$/i, "").trim();
+  const youth = (s: Spell) => /\bU-?\d\d\b|under-\d\d|olympic/i.test(s.team);
+  const key = (s: Spell) => s.end ?? (s.start ? "9999" : "") + (s.start ?? "");
+  const best = nat.filter((s) => !youth(s)).sort((a, b) => key(b).localeCompare(key(a)))[0] ?? nat.sort((a, b) => key(b).localeCompare(key(a)))[0];
+  const c = best ? country(best) : "";
+  return c ? { country: c, senior: !youth(best!), source: "wikidata" } : null;
+}
+
 /** Career teams whose distinctive words appear in the contact's label / club hints. */
 export function teamHits(p: WikidataPerson, hint: string): string[] {
   const hits: string[] = [];
@@ -217,6 +228,7 @@ export async function classifyOne(c: ContactInput, deps: Deps): Promise<ContactR
       birthDate: p.birthDate,
       age: ageOf(p.birthDate, now),
       nationality: p.nationality,
+      nationalTeam: afStatus?.nationalTeam ?? wikidataNationalTeam(p),
       position: p.positions.slice(0, 2).join(", ") || null,
       positionGroup: positionGroup(p.positions, af?.position ?? null),
       clubCountry: (afStatus?.currentClub ? spellFor(p, afStatus.currentClub)?.country : null) ?? (afStatus?.currentClub && !sameClub(afStatus.currentClub, st.club) ? null : st.country ?? null),

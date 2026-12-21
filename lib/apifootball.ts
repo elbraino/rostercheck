@@ -1,6 +1,7 @@
 import { q } from "./db";
 import { fetchJson, UpstreamError } from "./http";
 import { nameSimilarity, searchTerm } from "./normalize";
+import type { NationalTeam } from "./types";
 
 /** API-Football v3 (api-sports.io). Licensed data; key stays server-side. */
 const BASE = "https://v3.football.api-sports.io";
@@ -28,6 +29,7 @@ export type AfStatus = {
   lastSeason: number | null;
   /** The club comes from API-Football's current squad lists (most reliable signal). */
   inSquad?: boolean;
+  nationalTeam?: NationalTeam | null;
   lastTransfer: { date: string; from: string | null; to: string | null; type: string | null } | null;
   injured: boolean | null;
 };
@@ -162,6 +164,20 @@ const COUNTRY_TEAMS: Set<string> = (() => {
 })();
 const isNationalTeam = (name: string) => COUNTRY_TEAMS.has(name.toLowerCase().replace(/\s+(u-?\d{2}|w|women)$/i, "").trim());
 
+/**
+ * National side from API-Football career teams (and current squads): latest senior side, else latest youth side
+ * ("Morocco U23" → Morocco). A player who switched (e.g. Cameroon youth → Chad) gets the side he plays for now.
+ */
+export function nationalTeamOf(teams: Array<{ season: number; team: { name: string } }>, squads: string[] = []): NationalTeam | null {
+  const youthRe = /\s+(u-?\d{2}|under[- ]?\d{2}|olympic)$/i;
+  const rows = [...teams.map((t) => ({ name: t.team?.name ?? "", season: t.season })), ...squads.map((name) => ({ name, season: 9999 }))]
+    .filter((t) => t.name && !/\b(w|women)$/i.test(t.name))
+    .map((t) => ({ ...t, country: t.name.replace(youthRe, "").trim(), senior: !youthRe.test(t.name) }))
+    .filter((t) => isNationalTeam(t.country));
+  const best = rows.filter((t) => t.senior).sort((a, b) => b.season - a.season)[0] ?? rows.sort((a, b) => b.season - a.season)[0];
+  return best ? { country: best.country, senior: best.senior, source: "api-football" } : null;
+}
+
 export function deriveStatus(
   teams: Array<{ season: number; team: { name: string } }>,
   transfers: Array<{ date: string; type: string | null; teams: { in: { name: string } | null; out: { name: string } | null } }>,
@@ -207,6 +223,7 @@ export function deriveStatus(
   return {
     currentClub,
     inSquad,
+    nationalTeam: nationalTeamOf(teams, squads),
     freeAgentSince: released ? latestTransfer!.date : null,
     lastSeason,
     lastTransfer: latestTransfer

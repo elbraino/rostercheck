@@ -100,3 +100,17 @@ export function countryFromPhones(phones: string[] | null | undefined): Country 
   }
   return null;
 }
+
+/** Country shown for a contact: national team first, then nationality, then the phone's country code. */
+export function contactCountry(
+  r: { nationalTeam?: { country: string; senior: boolean } | null; nationality?: string | null } | null | undefined,
+  phones?: string[] | null,
+): (Country & { why: string }) | null {
+  const nt = countryFromNationality(r?.nationalTeam?.country);
+  if (nt) return { ...nt, why: r!.nationalTeam!.senior ? "Sélection nationale" : "Sélection nationale (jeunes)" };
+  const nat = countryFromNationality(r?.nationality);
+  if (nat) return { ...nat, why: "Nationalité" };
+  if (r?.nationality) return null;
+  const ph = countryFromPhones(phones);
+  return ph ? { ...ph, why: "D'après l'indicatif téléphonique" } : null;
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { verifyLevel } from "@/lib/verifyLevel";
-import { countryFromNationality, countryFromPhones } from "@/lib/countries";
+import { contactCountry } from "@/lib/countries";
 import { useEffect, useMemo, useState } from "react";
 import { ROLE_LABEL } from "@/lib/roles";
 import type { Category, ContactResult, ContactRole, Profile } from "@/lib/types";
@@ -62,6 +62,9 @@ const needsCheck = (r: TableRow) => r.state === "open" && (r.result?.category ==
 type Adv = { pos: "" | "GK" | "DF" | "MF" | "FW"; ageMin: number | null; ageMax: number | null; nat: string; ctry: string; league: string; status: "" | "free" | "injured" | "active" };
 const ADV0: Adv = { pos: "", ageMin: null, ageMax: null, nat: "", ctry: "", league: "", status: "" };
 
+/** Country as shown on the card ("🇲🇦 Maroc"), also the key of the country filter. */
+const countryKey = (x: ContactResult | null | undefined) => { const c = contactCountry(x); return c ? `${c.flag} ${c.name}` : x?.nationality ?? null; };
+
 /** Advanced search: only contacts whose data answers the question (unknown = excluded while the filter is on). */
 function matchesAdv(r: TableRow, a: Adv): boolean {
   const x = r.state === "open" ? r.result : null;
@@ -69,7 +72,7 @@ function matchesAdv(r: TableRow, a: Adv): boolean {
   if (a.pos && x.positionGroup !== a.pos) return false;
   if (a.ageMin !== null && (x.age ?? -1) < a.ageMin) return false;
   if (a.ageMax !== null && (x.age ?? 999) > a.ageMax) return false;
-  if (a.nat && x.nationality !== a.nat) return false;
+  if (a.nat && countryKey(x) !== a.nat) return false;
   if (a.ctry && x.clubCountry !== a.ctry) return false;
   if (a.league && x.league !== a.league) return false;
   const st = x.statusText ?? "";
@@ -260,7 +263,7 @@ function ContactList({ rows, admin = false, onReport, onSuggest, onTrack, onVeri
       for (const r of rows) { const v = r.state === "open" ? f(r) : null; if (v) m.set(v, (m.get(v) ?? 0) + 1); }
       return [...m.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     };
-    return { nat: count((r) => r.result?.nationality), ctry: count((r) => r.result?.clubCountry), league: count((r) => r.result?.league) };
+    return { nat: count((r) => countryKey(r.result)), ctry: count((r) => r.result?.clubCountry), league: count((r) => r.result?.league) };
   }, [rows]);
   const advOn = JSON.stringify(adv) !== JSON.stringify(ADV0);
   const [filter, setFilter] = useState<Filter>("all");
@@ -315,9 +318,9 @@ function ContactList({ rows, admin = false, onReport, onSuggest, onTrack, onVeri
               <input className="field" type="number" min={14} max={60} placeholder="max" value={adv.ageMax ?? ""} onChange={(e) => setAdv({ ...adv, ageMax: e.target.value ? Number(e.target.value) : null })} />
             </span>
           </label>
-          <label>Nationalité
+          <label>Pays (sélection)
             <select className="field" value={adv.nat} onChange={(e) => setAdv({ ...adv, nat: e.target.value })}>
-              <option value="">Toutes</option>{facets.nat.map(([v, n]) => { const c = countryFromNationality(v); return <option key={v} value={v}>{c ? `${c.flag} ${c.name}` : v} ({n})</option>; })}
+              <option value="">Toutes</option>{facets.nat.map(([v, n]) => <option key={v} value={v}>{v} ({n})</option>)}
             </select>
           </label>
           <label>Pays du club
@@ -503,10 +506,8 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
     );
   }
 
-  // Country: nationality when known, else the phone number's country code.
-  const natCountry = countryFromNationality(x.nationality);
-  const phoneCountry = natCountry || x.nationality ? null : countryFromPhones(r.phones);
-  const country = natCountry ?? phoneCountry;
+  // Country: national team, else nationality, else the phone number's country code.
+  const country = contactCountry(x, r.phones);
   const countryText = country ? `${country.flag} ${country.name}` : x.nationality ?? null;
   const meta = [roleLabel, x.age ? `${x.age} ans` : null, x.position].filter(Boolean).join(" · ");
   const identified = x.matchedName && fold(x.matchedName) !== fold(r.name) ? x.matchedName : null;
@@ -530,7 +531,7 @@ function ContactCard({ r, admin, onReport, onSuggest, onTrack, onVerify, onRevea
             {(meta || countryText) && (
               <div className="cmeta">
                 {meta}{meta && countryText ? " · " : ""}
-                {countryText && <span className="ccountry" title={phoneCountry ? "D'après l'indicatif téléphonique" : "Nationalité"}>{countryText}</span>}
+                {countryText && <span className="ccountry" title={country?.why ?? "Nationalité"}>{countryText}</span>}
               </div>
             )}
           </div>

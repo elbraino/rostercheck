@@ -22,6 +22,8 @@ export type ContactInput = {
 /** The API-Football profile fields a status refresh needs, stored with the result. */
 export type AfSnapshot = { id: number; name: string; firstname: string | null; lastname: string | null; birth: { date: string | null; country: string | null }; nationality: string | null; photo: string | null; position?: string | null };
 
+export type NationalTeam = { country: string; senior: boolean; source: "api-football" | "wikidata" };
+
 export type Category =
   | "tm_profile" // person identified, Transfermarkt profile exists
   | "to_verify" // a profile matches but evidence is weak or the contact's role conflicts
@@ -69,6 +71,8 @@ export type ContactResult = {
   birthDate?: string | null;
   age?: number | null;
   nationality?: string | null;
+  /** National team he plays or played for (latest senior side, else latest youth side). */
+  nationalTeam?: NationalTeam | null;
   position?: string | null;
   positionGroup?: "GK" | "DF" | "MF" | "FW" | null;
   clubCountry?: string | null;

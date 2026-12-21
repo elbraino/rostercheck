@@ -137,28 +137,49 @@ export type VerifyFn = (contactId: string, ok: boolean) => Promise<void>;
 export type ReportFn = (contactId: string, phone: string) => Promise<void>;
 export type SuggestFn = (contactId: string, items: Array<{ kind: "name" | "club" | "note" | "agent"; value: string }>) => Promise<void>;
 
+/** "Proposer une correction": one small form (current club or "sans club", name, message) instead of chained pop-ups. */
 function SuggestLink({ r, onSuggest }: { r: TableRow; onSuggest: SuggestFn }) {
-  const [state, setState] = useState<"idle" | "done" | "err">("idle");
-  if (state === "done") return <span className="report done">Proposition envoyée ✓</span>;
+  const x = r.state === "open" ? r.result : null;
+  const isPlayer = ["player", "ex_player", "unknown"].includes(x?.profile ?? "unknown") && !["agent", "director", "scout", "staff", "coach"].includes(r.role ?? "");
+  const shownClub = x?.currentClub ?? "";
+  const [state, setState] = useState<"idle" | "open" | "busy" | "done" | "err">("idle");
+  const [club, setClub] = useState(shownClub);
+  const [free, setFree] = useState(false);
+  const [name, setName] = useState(r.name);
+  const [note, setNote] = useState("");
+  if (state === "done") return <span className="report done">Merci, correction envoyée ✓</span>;
+  if (state === "idle") return <button className="report" onClick={() => setState("open")}>Proposer une correction</button>;
+  const send = async () => {
+    const items: Array<{ kind: "name" | "club" | "note"; value: string }> = [];
+    if (free) items.push({ kind: "club", value: "libre" });
+    else if (club.trim() && club.trim() !== shownClub) items.push({ kind: "club", value: club.trim() });
+    if (name.trim() && name.trim() !== r.name) items.push({ kind: "name", value: name.trim() });
+    if (note.trim()) items.push({ kind: "note", value: note.trim() });
+    if (!items.length) { setState("idle"); return; }
+    setState("busy");
+    try { await onSuggest(r.id, items); setState("done"); } catch { setState("err"); }
+  };
   return (
-    <button className="report" onClick={async () => {
-      const name = prompt("Nom correct (laisser tel quel si bon) :", r.name);
-      if (name === null) return;
-      const club = prompt("Club / fonction actuelle (optionnel) :", "");
-      if (club === null) return;
-      const note = prompt("Autre information pour l'administrateur (optionnel) :", "");
-      if (note === null) return;
-      const items: Array<{ kind: "name" | "club" | "note"; value: string }> = [];
-      if (name.trim() && name.trim() !== r.name) items.push({ kind: "name", value: name.trim() });
-      if (club.trim()) items.push({ kind: "club", value: club.trim() });
-      if (note.trim()) items.push({ kind: "note", value: note.trim() });
-      if (!items.length) return;
-      try { await onSuggest(r.id, items); setState("done"); } catch { setState("err"); }
-    }}>{state === "err" ? "Réessayer" : "Proposer une correction"}</button>
+    <form className="suggest-form" onSubmit={(e) => { e.preventDefault(); void send(); }} style={{ display: "grid", gap: 6, marginTop: 6 }}>
+      <label className="sub">{isPlayer ? "Club actuel" : "Club / fonction actuelle"}
+        <input className="field" value={free ? "" : club} disabled={free} placeholder={isPlayer ? "ex. Olympique de Marseille" : "ex. Directeur sportif, Raja"} onChange={(e) => setClub(e.target.value)} />
+      </label>
+      {isPlayer && <label className="sub"><input type="checkbox" checked={free} onChange={(e) => setFree(e.target.checked)} /> Sans club (libre)</label>}
+      <label className="sub">Nom
+        <input className="field" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label className="sub">Message pour l&apos;équipe (optionnel)
+        <textarea className="field" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="ex. prêté jusqu'en juin, source…" />
+      </label>
+      <div className="row" style={{ gap: 8 }}>
+        <button className="btn" type="submit" disabled={state === "busy"}>{state === "busy" ? "Envoi…" : "Envoyer"}</button>
+        <button className="btn ghost" type="button" onClick={() => setState("idle")}>Annuler</button>
+        {state === "err" && <span className="err">Échec, réessayez.</span>}
+      </div>
+    </form>
   );
 }
 
-/** Search + quick filters + paged list of contact cards. onReport adds a "wrong number" link per phone (agent portal). */
 type BrowserProps = { rows: TableRow[]; admin?: boolean; onReport?: ReportFn; onSuggest?: SuggestFn; onTrack?: TrackFn; onVerify?: VerifyFn; onReveal?: RevealFn; bulk?: (ids: string[], clear: () => void) => React.ReactNode };
 
 /** Two ways in: the contact list, or clubs ("who do we know at club X?"). */

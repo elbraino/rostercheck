@@ -47,139 +47,118 @@ function Login({ onDone }: { onDone: () => void }) {
   );
 }
 
-type Report = { contactId: string; phone: string; name: string; label: string | null; reports: number; lastAt: string; by: string[] | null; note: string | null };
-
-type Suggestion = { id: string; contactId: string; source: "agent" | "ia"; kind: "name" | "club" | "note" | "agent" | "verify"; value: string; createdAt: string; name: string; label: string | null; club: string | null; by: string | null; sources: string[] | null };
-const KIND: Record<Suggestion["kind"], string> = { name: "Nom", club: "Club / fonction", note: "Info", agent: "Représentant", verify: "Identité" };
+type Fb = {
+  id: string; type: "suggestion" | "report"; source: "agent" | "ia"; kind: string; value: string; phone: string | null; before: string | null;
+  status: string; auto: boolean; at: string; resolvedAt: string | null; contactId: string; name: string; shownNow: string | null; profile: string | null; by: string | null;
+};
+const KIND: Record<string, string> = { name: "Nom", club: "Club", note: "Message", agent: "Représentant", verify: "Identité", phone: "Numéro erroné" };
+const FB_STATUS: Record<string, string> = { open: "À traiter", approved: "Appliqué", rejected: "Rejeté", removed: "Numéro retiré", dismissed: "Numéro gardé" };
 function showValue(s: { kind: string; value: string }): string {
   if (s.kind === "verify") { try { return JSON.parse(s.value).ok ? "C'est bien lui ✓" : "Pas lui ✗ (chercher un autre homonyme)"; } catch { return s.value; } }
   if (s.kind !== "agent") return s.value;
   try { const r = JSON.parse(s.value); return [r.agent, r.agency, r.officePhone, r.businessEmail, r.asOf ? `(${r.asOf})` : null].filter(Boolean).join(" · "); } catch { return s.value; }
 }
 
-function Suggestions() {
-  const [list, setList] = useState<Suggestion[] | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [sel, setSel] = useState<Set<string>>(new Set());
-  const [kind, setKind] = useState<"all" | Suggestion["kind"]>("all");
-  const [src, setSrc] = useState<"all" | Suggestion["source"]>("all");
-  const load = useCallback(async () => { try { setList((await api<{ suggestions: Suggestion[] }>("/api/admin/suggestions")).suggestions); } catch { setList([]); } }, []);
-  useEffect(() => { void load(); }, [load]);
-  if (!list || list.length === 0) return null;
-  const shown = list.filter((s) => (kind === "all" || s.kind === kind) && (src === "all" || s.source === src));
-  const allOn = shown.length > 0 && shown.every((s) => sel.has(s.id));
-  const toggle = (id: string) => setSel((x) => { const n = new Set(x); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const act = async (s: Suggestion, action: "approve" | "reject", edit = false) => {
-    let value: string | undefined;
-    if (edit) { const v = prompt(`${KIND[s.kind]} pour ${s.name} :`, s.value); if (v === null) return; value = v; }
-    setBusy(s.id);
-    try { await api(`/api/admin/suggestions/${s.id}`, { method: "POST", json: { action, value } }); } finally { setBusy(null); }
-    setSel((x) => { const n = new Set(x); n.delete(s.id); return n; });
-    await load();
-  };
-  const bulk = async (action: "approve" | "reject") => {
-    const ids = shown.filter((s) => sel.has(s.id) && (action === "reject" || s.kind !== "note")).map((s) => s.id);
-    if (!ids.length) return;
-    if (!confirm(`${action === "approve" ? "Approuver" : "Rejeter"} ${ids.length} proposition(s) ?`)) return;
-    const step = action === "approve" ? 10 : 200;
-    let done = 0;
-    try {
-      for (let i = 0; i < ids.length; i += step) {
-        setBusy(`${action === "approve" ? "Application" : "Rejet"} : ${Math.min(i + step, ids.length)} / ${ids.length}`);
-        const r = await api<{ done: number }>("/api/admin/suggestions/bulk", { method: "POST", json: { ids: ids.slice(i, i + step), action } });
-        done += r.done;
-      }
-    } finally { setBusy(null); }
-    setSel(new Set());
-    await load();
-    alert(`${done} proposition(s) ${action === "approve" ? "appliquée(s)" : "rejetée(s)"}.`);
-  };
-  const nSel = shown.filter((s) => sel.has(s.id)).length;
-  return (
-    <section className="card">
-      <h2>Propositions de correction ({list.length})</h2>
-      <div className="row" style={{ marginBottom: 10 }}>
-        <div className="chips" style={{ margin: 0 }}>
-          {(["all", "verify", "name", "club", "agent", "note"] as const).map((k) => <button key={k} className="chip" aria-pressed={kind === k} onClick={() => setKind(k)}>{k === "all" ? "Tout" : KIND[k]}<span className="chip-n">{list.filter((s) => (k === "all" || s.kind === k) && (src === "all" || s.source === src)).length}</span></button>)}
-          {(["all", "ia", "agent"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => setSrc(k)}>{k === "all" ? "Toutes sources" : k === "ia" ? "IA" : "Agents"}</button>)}
-        </div>
-      </div>
-      <div className="row bulkbar">
-        <label className="sub"><input type="checkbox" checked={allOn} onChange={() => setSel((x) => { const n = new Set(x); shown.forEach((s) => (allOn ? n.delete(s.id) : n.add(s.id))); return n; })} /> Tout sélectionner ({shown.length})</label>
-        <span className="spacer" />
-        {busy && <span className="sub">{busy}</span>}
-        <button className="btn" disabled={!nSel || Boolean(busy)} onClick={() => void bulk("approve")}>Approuver ({nSel})</button>
-        <button className="btn ghost" disabled={!nSel || Boolean(busy)} onClick={() => void bulk("reject")}>Rejeter ({nSel})</button>
-      </div>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th></th><th>Contact</th><th>Proposition</th><th>Source</th><th></th></tr></thead>
-          <tbody>
-            {shown.map((s) => (
-              <tr key={s.id} className={sel.has(s.id) ? "is-sel" : undefined}>
-                <td><input type="checkbox" aria-label={`Sélectionner ${s.name}`} checked={sel.has(s.id)} onChange={() => toggle(s.id)} /></td>
-                <td className="who">{s.name}{s.label && s.label !== s.name && <div className="sub">{s.label}</div>}</td>
-                <td data-label="Proposition"><span className="sub">{KIND[s.kind]} :</span> <b>{showValue(s)}</b></td>
-                <td data-label="Source" className="sub">{s.source === "ia" ? <>Recherche web (IA){s.sources?.length ? <> · <a href={s.sources[0]} target="_blank" rel="noopener noreferrer">source</a></> : null}</> : s.by ?? "Agent"} · {new Date(s.createdAt).toLocaleDateString("fr-FR")}</td>
-                <td className="row" style={{ gap: 8 }}>
-                  {s.kind !== "note" && <button className="btn" disabled={busy === s.id} onClick={() => void act(s, "approve")}>Approuver</button>}
-                  {s.kind !== "note" && <button className="btn ghost" disabled={busy === s.id} onClick={() => void act(s, "approve", true)}>Modifier</button>}
-                  <button className="btn ghost" disabled={busy === s.id} onClick={() => void act(s, "reject")}>{s.kind === "note" ? "Lu" : "Rejeter"}</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
-type Fb = { id: string; type: "suggestion" | "report"; source: "agent" | "ia"; kind: string; value: string; status: string; auto: boolean; at: string; resolvedAt: string | null; contactId: string; name: string; by: string | null };
-const FB_STATUS: Record<string, string> = { open: "⏳ À traiter", approved: "✓ Appliqué", rejected: "✗ Rejeté", removed: "✓ Numéro retiré", dismissed: "✗ Ignoré" };
-
-/** Always visible: what users and the AI sent back, and what became of it. */
-function FeedbackHistory() {
+/** Users' corrections and wrong-number reports: what to handle first, then what became of the rest. */
+function UserFeedback() {
   const [items, setItems] = useState<Fb[] | null>(null);
+  const [archivedAi, setArchivedAi] = useState(0);
   const [days, setDays] = useState(30);
-  const [src, setSrc] = useState<"all" | "agent" | "ia">("agent");
-  const [n, setN] = useState(50);
-  const load = useCallback(async () => { try { setItems((await api<{ items: Fb[] }>(`/api/admin/feedback?days=${days}`)).items); } catch { setItems([]); } }, [days]);
+  const [ia, setIa] = useState(false);
+  const [n, setN] = useState(30);
+  const [busy, setBusy] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { const d = await api<{ items: Fb[]; archivedAi: number }>(`/api/admin/feedback?days=${days}${ia ? "&ia=1" : ""}`); setItems(d.items); setArchivedAi(d.archivedAi); } catch { setItems([]); }
+  }, [days, ia]);
   useEffect(() => { void load(); }, [load]);
-  const shown = (items ?? []).filter((x) => src === "all" || x.source === src);
-  const open = (items ?? []).filter((x) => x.status === "open").length;
-  const label = (x: Fb) => x.type === "report" ? "Numéro erroné" : (KIND as Record<string, string>)[x.kind] ?? x.kind;
+  const act = async (x: Fb, action: "approve" | "reject" | "edit" | "remove" | "dismiss") => {
+    let value: string | undefined;
+    if (action === "edit") {
+      const v = prompt(x.kind === "club" ? `Club à afficher pour ${x.name} (vide ou « libre » = sans club) :` : `${KIND[x.kind] ?? x.kind} pour ${x.name} :`, x.value);
+      if (v === null) return;
+      value = v;
+    }
+    if (action === "remove" && !confirm(`Retirer le ${x.phone} de ${x.name} ?`)) return;
+    setBusy(x.id);
+    try {
+      if (x.type === "report") await api(`/api/admin/reports/${x.contactId}`, { method: "POST", json: { phone: x.phone, action } });
+      else await api(`/api/admin/suggestions/${x.id}`, { method: "POST", json: { action: action === "edit" ? "approve" : action, value } });
+      await load();
+    } finally { setBusy(null); }
+  };
+  const open = (items ?? []).filter((x) => x.status === "open");
+  const done = (items ?? []).filter((x) => x.status !== "open");
+  const what = (x: Fb) => (
+    <>
+      <span className="sub">{KIND[x.kind] ?? x.kind} :</span> <b className={x.type === "report" ? "mono" : undefined}>{x.type === "report" ? x.value : showValue(x)}</b>
+      {x.kind === "club" && x.before && <div className="sub">Affiché alors : {x.before}{x.shownNow && x.shownNow !== x.before ? ` · aujourd'hui : ${x.shownNow}` : ""}</div>}
+      {x.kind === "club" && x.profile && !["player", "ex_player", "unknown"].includes(x.profile) && <div className="sub">Pas un joueur : sert d&apos;indice de recherche, pas de club affiché.</div>}
+    </>
+  );
+  const who = (x: Fb) => `${x.source === "ia" ? "IA (archive)" : x.by ?? "Utilisateur supprimé"} · ${new Date(x.at).toLocaleDateString("fr-FR")}`;
   return (
-    <section className="card">
+    <section className="card" style={open.length ? { borderLeft: "4px solid var(--accent, #2563eb)" } : undefined}>
       <div className="row" style={{ marginBottom: 10 }}>
-        <h2 style={{ margin: 0 }}>Retours des utilisateurs et de l&apos;IA</h2>
-        <span className="sub">{open ? `${open} à traiter (ci-dessus)` : "Rien à traiter"}</span>
+        <h2 style={{ margin: 0 }}>{ia ? "Archives des propositions IA" : "Retours des utilisateurs"}{open.length ? ` · ${open.length} à traiter` : ""}</h2>
         <span className="spacer" />
-        <div className="chips" style={{ margin: 0 }}>
-          {(["agent", "ia", "all"] as const).map((k) => <button key={k} className="chip" aria-pressed={src === k} onClick={() => { setSrc(k); setN(50); }}>{k === "agent" ? "Utilisateurs" : k === "ia" ? "IA" : "Tout"}<span className="chip-n">{(items ?? []).filter((x) => k === "all" || x.source === k).length}</span></button>)}
-        </div>
+        {(archivedAi > 0 || ia) && <button className="link-btn" onClick={() => { setIa(!ia); setN(30); }}>{ia ? "Retour aux utilisateurs" : `Archives IA (${archivedAi})`}</button>}
         <select className="field" style={{ maxWidth: 130 }} value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Période">
           <option value={7}>7 jours</option><option value={30}>30 jours</option><option value={90}>90 jours</option><option value={365}>1 an</option>
         </select>
       </div>
-      {!items ? <p className="sub">Chargement…</p> : shown.length === 0 ? <p className="sub">Aucun retour {src === "agent" ? "des utilisateurs" : src === "ia" ? "de l'IA" : ""} sur la période.</p> : (
-        <div className="table-wrap">
-          <table>
-            <thead><tr><th>Quand</th><th>Contact</th><th>Retour</th><th>De</th><th>Résultat</th></tr></thead>
-            <tbody>
-              {shown.slice(0, n).map((x) => (
-                <tr key={x.type + x.id}>
-                  <td className="mono sub" style={{ whiteSpace: "nowrap" }}>{new Date(x.at).toLocaleString("fr-FR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</td>
-                  <td className="who">{x.name}</td>
-                  <td><span className="sub">{label(x)} :</span> {x.type === "report" ? <span className="mono">{x.value}</span> : showValue(x)}</td>
-                  <td className="sub">{x.source === "ia" ? "IA (recherche web)" : x.by ?? "Utilisateur supprimé"}</td>
-                  <td className="sub" style={{ whiteSpace: "nowrap" }}>{FB_STATUS[x.status] ?? x.status}{x.auto && x.status === "approved" ? " · auto" : ""}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {shown.length > n && <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setN(n + 100)}>Voir plus ({shown.length - n})</button>}
-        </div>
+      {!items ? <p className="sub">Chargement…</p> : (
+        <>
+          {open.length > 0 && (
+            <div className="table-wrap" style={{ marginBottom: 14 }}>
+              <table>
+                <thead><tr><th>Contact</th><th>Retour</th><th>De</th><th></th></tr></thead>
+                <tbody>
+                  {open.map((x) => (
+                    <tr key={x.type + x.id}>
+                      <td className="who">{x.name}</td>
+                      <td>{what(x)}</td>
+                      <td className="sub">{who(x)}</td>
+                      <td className="row" style={{ gap: 8, flexWrap: "nowrap" }}>
+                        {x.type === "report" ? (
+                          <>
+                            <button className="btn" disabled={busy === x.id} onClick={() => void act(x, "remove")}>Retirer le numéro</button>
+                            <button className="btn ghost" disabled={busy === x.id} onClick={() => void act(x, "dismiss")}>Garder</button>
+                          </>
+                        ) : x.kind === "note" ? (
+                          <button className="btn ghost" disabled={busy === x.id} onClick={() => void act(x, "reject")}>Lu</button>
+                        ) : (
+                          <>
+                            <button className="btn" disabled={busy === x.id} onClick={() => void act(x, "approve")}>Appliquer</button>
+                            <button className="btn ghost" disabled={busy === x.id} onClick={() => void act(x, "edit")}>Modifier…</button>
+                            <button className="btn ghost" disabled={busy === x.id} onClick={() => void act(x, "reject")}>Rejeter</button>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {done.length === 0 ? (open.length === 0 && <p className="sub">Aucun retour sur la période. Les utilisateurs peuvent proposer une correction depuis chaque fiche.</p>) : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Contact</th><th>Retour</th><th>De</th><th>Résultat</th></tr></thead>
+                <tbody>
+                  {done.slice(0, n).map((x) => (
+                    <tr key={x.type + x.id}>
+                      <td className="who">{x.name}</td>
+                      <td>{what(x)}</td>
+                      <td className="sub">{who(x)}</td>
+                      <td className="sub" style={{ whiteSpace: "nowrap" }}>{FB_STATUS[x.status] ?? x.status}{x.auto ? " (auto)" : ""}{x.resolvedAt ? ` · ${new Date(x.resolvedAt).toLocaleDateString("fr-FR")}` : ""}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {done.length > n && <button className="btn ghost" style={{ marginTop: 8 }} onClick={() => setN(n + 100)}>Voir plus ({done.length - n})</button>}
+            </div>
+          )}
+        </>
       )}
     </section>
   );
@@ -332,41 +311,6 @@ function Health() {
   );
 }
 
-function Reports() {
-  const [list, setList] = useState<Report[] | null>(null);
-  const load = useCallback(async () => { try { setList((await api<{ reports: Report[] }>("/api/admin/reports")).reports); } catch { setList([]); } }, []);
-  useEffect(() => { void load(); }, [load]);
-  if (!list || list.length === 0) return null;
-  const act = async (r: Report, action: "remove" | "dismiss") => {
-    if (action === "remove" && !confirm(`Supprimer le ${r.phone} de ${r.name} ?`)) return;
-    await api(`/api/admin/reports/${r.contactId}`, { method: "POST", json: { phone: r.phone, action } });
-    await load();
-  };
-  return (
-    <section className="card">
-      <h2>Numéros signalés ({list.length})</h2>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Contact</th><th>Numéro</th><th>Signalé par</th><th></th></tr></thead>
-          <tbody>
-            {list.map((r) => (
-              <tr key={r.contactId + r.phone}>
-                <td className="who">{r.name}{r.label && r.label !== r.name && <div className="sub">{r.label}</div>}</td>
-                <td data-label="Numéro" className="mono"><a href={`https://wa.me/${r.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer">{r.phone}</a></td>
-                <td data-label="Par" className="sub">{(r.by ?? []).join(", ") || "—"}{r.reports > 1 ? ` · ${r.reports}×` : ""} · {new Date(r.lastAt).toLocaleDateString("fr-FR")}</td>
-                <td className="row" style={{ gap: 8 }}>
-                  <button className="btn ghost" onClick={() => void act(r, "dismiss")}>Garder</button>
-                  <button className="btn" onClick={() => void act(r, "remove")}>Supprimer le numéro</button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  );
-}
-
 type Catalog = { total: number; team: number };
 type UserItem = { id: string; name: string; email: string | null; token: string; lastViewAt: string | null; team: boolean; quotaExtra: number; fullUntil: string | null; hideAgents: boolean; showNews: boolean; unlocked: number; views7: number; contacts7: number; plan: AgentPlan };
 type Level = "trial" | "pack" | "full" | "full_noagent" | "team";
@@ -444,9 +388,7 @@ export default function AdminHome() {
         )}
         <Health />
         <AccessRequests onCreated={() => void load()} />
-        <Suggestions />
-        <Reports />
-        <FeedbackHistory />
+        <UserFeedback />
 
         <section className="card">
           <h2>Nouvel utilisateur</h2>

@@ -4,6 +4,7 @@ import { validToken } from "@/lib/access";
 import { q } from "@/lib/db";
 import { checkDevice, deviceRefusal } from "@/lib/devices";
 import { logEvent } from "@/lib/events";
+import { notifyAdmin } from "@/lib/mail";
 import { isUuid, jsonError, ok, readJson, sameOrigin } from "@/lib/server";
 
 export const runtime = "nodejs";
@@ -38,5 +39,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     await q("UPDATE rc_reports SET status = 'removed', resolved_at = now() WHERE contact_id = $1 AND phone = $2 AND status = 'open'", [b.contactId, b.phone]);
   }
   await logEvent(req, agent.id, "report", b.contactId, b.phone);
+  await notifyAdmin("Mercato.help : numéro signalé", `Numéro signalé comme erroné : ${b.phone}\n\nÀ traiter dans le back office : ${process.env.APP_URL ?? "https://mercato.help"}/admin`).catch(() => undefined);
   return ok({ ok: true });
 }

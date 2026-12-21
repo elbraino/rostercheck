@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS rc_suggestions (
   created_at  timestamptz NOT NULL DEFAULT now(),
   resolved_at timestamptz
 );
+ALTER TABLE rc_suggestions ADD COLUMN IF NOT EXISTS before text;
 ALTER TABLE rc_suggestions DROP CONSTRAINT IF EXISTS rc_suggestions_kind_check;
 ALTER TABLE rc_suggestions ADD CONSTRAINT rc_suggestions_kind_check CHECK (kind IN ('name','club','note','agent','verify'));
 CREATE UNIQUE INDEX IF NOT EXISTS rc_suggestions_open ON rc_suggestions (contact_id, kind, value) WHERE status = 'open';
